@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#c2410c">
-<meta name="app-version" content="1">
+<meta name="app-version" content="2">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <title>طلبية المطعم</title>
@@ -34,6 +34,10 @@ input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-
 .prow{padding:10px 0;border-bottom:1px solid var(--line)}
 .prow:last-child{border-bottom:0}
 .prow .nm{font-weight:700;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.prow .nm .nt{margin-inline-start:auto;border:0;background:#efe9e1;border-radius:8px;padding:5px 9px;font-size:13px;font-family:inherit;color:var(--mut);font-weight:600}
+.note{background:#fff7e0;border-radius:8px;padding:7px 10px;font-size:14px;margin:-2px 0 8px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+textarea{font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:10px;width:100%;min-height:110px;resize:vertical;color:var(--ink)}
+.rpt td.tx{white-space:pre-wrap}
 .tag{font-size:11px;font-weight:600;background:#efe9e1;color:var(--mut);border-radius:6px;padding:2px 6px}
 .cnts{display:flex;gap:10px}
 .cnt{flex:1;display:flex;align-items:center;gap:4px;border-radius:12px;padding:4px;background:#faf6f0}
@@ -126,14 +130,15 @@ table.t td.l{color:var(--l);font-weight:700}table.t td.d{color:var(--d);font-wei
    db.parties: the "ordering sides". Two fixed staff sections (finishing, drilling)
    plus contractors the user adds. A contractor with records is hidden, never deleted,
    so old reports stay correct.
-   db.days: { "YYYY-MM-DD": { partyId: [lunch, dinner] } }  */
+   db.days: { "YYYY-MM-DD": { partyId: [lunch, dinner] } }
+   db.notes: { "YYYY-MM-DD": { partyId: "text" } }  (e.g. who was absent, for salary deductions) */
 var KEY='rml_v1',KEY_BK='rml_lastbackup',KEY_PREV='rml_prev';
 var STAFF=[{id:1,name:'موظفين التشطيب',kind:'staff'},{id:2,name:'موظفين الحفر',kind:'staff'}];
 var db=freshDb();
 var ui={tab:'day',day:todayStr(),rpt:{from:monthStart(),to:todayStr(),pid:''}};
 var sheetOpen=false,viewerOpen=false,viewRep=null,zoomed=false,rcache={};
 
-function freshDb(){return {seq:2,parties:STAFF.map(function(p){return {id:p.id,name:p.name,kind:p.kind}}),days:{}}}
+function freshDb(){return {seq:2,parties:STAFF.map(function(p){return {id:p.id,name:p.name,kind:p.kind}}),days:{},notes:{}}}
 
 /* ---------- in-app updates ---------- */
 var UPDATE_URL=window.__RML_UPDATE_URL||'https://raw.githubusercontent.com/ghassan-sabei/restaurant-meals/main/www/app.html';
@@ -189,6 +194,7 @@ function fixDb(){
   if(!db||typeof db!=='object')db=freshDb();
   if(!Array.isArray(db.parties))db.parties=[];
   if(!db.days||typeof db.days!=='object')db.days={};
+  if(!db.notes||typeof db.notes!=='object')db.notes={};
   STAFF.forEach(function(s){if(!db.parties.some(function(p){return p.id===s.id}))db.parties.unshift({id:s.id,name:s.name,kind:'staff'})});
   db.seq=db.parties.reduce(function(m,p){return Math.max(m,p.id)},Math.max(db.seq||0,2));
 }
@@ -208,7 +214,9 @@ function setC(d,pid,meal,val){
   save();
 }
 function dayTotals(d){var t=[0,0];var r=dayRec(d);Object.keys(r).forEach(function(k){t[0]+=r[k][0]||0;t[1]+=r[k][1]||0});return t}
-function hasRecords(pid){return Object.keys(db.days).some(function(d){return !!db.days[d][pid]})}
+function hasRecords(pid){return Object.keys(db.days).some(function(d){return !!db.days[d][pid]})||Object.keys(db.notes).some(function(d){return !!db.notes[d][pid]})}
+function getNote(d,pid){return (db.notes[d]||{})[pid]||''}
+function setNote(d,pid,t){var r=db.notes[d]||(db.notes[d]={});if(t)r[pid]=t;else delete r[pid];if(!Object.keys(r).length)delete db.notes[d];return save()}
 function lastDayBefore(d){var ks=Object.keys(db.days).filter(function(k){return k<d}).sort();return ks.length?ks[ks.length-1]:null}
 
 /* ---------- rendering ---------- */
@@ -234,7 +242,8 @@ function counterHTML(pid,meal,v){
 }
 function partyRow(p){
   var c=getC(ui.day,p.id);
-  return '<div class="prow"><div class="nm">'+esc(p.name)+(p.hidden?' <span class="tag">مخفي</span>':'')+'</div><div class="cnts">'+counterHTML(p.id,0,c[0])+counterHTML(p.id,1,c[1])+'</div></div>';
+  var n=getNote(ui.day,p.id);
+  return '<div class="prow"><div class="nm">'+esc(p.name)+(p.hidden?' <span class="tag">مخفي</span>':'')+'<button class="nt" data-note="'+p.id+'">📝 '+(n?'تعديل الملاحظة':'ملاحظة')+'</button></div>'+(n?'<div class="note" data-note="'+p.id+'">'+esc(n)+'</div>':'')+'<div class="cnts">'+counterHTML(p.id,0,c[0])+counterHTML(p.id,1,c[1])+'</div></div>';
 }
 function totalsHTML(){
   var t=dayTotals(ui.day);
@@ -250,7 +259,7 @@ function renderDay(){
   staff().forEach(function(p){h+=partyRow(p)});
   var cons=contractors(false);
   // hidden contractors still show on a day where they have a record, so old days stay editable
-  var hid=contractors(true).filter(function(p){var c=getC(ui.day,p.id);return c[0]||c[1]});
+  var hid=contractors(true).filter(function(p){var c=getC(ui.day,p.id);return c[0]||c[1]||getNote(ui.day,p.id)});
   h+='<div class="sec" style="margin-top:12px">المقاولين</div>';
   if(!cons.length&&!hid.length)h+='<div class="empty">لا يوجد مقاولين بعد.<br>أضفهم من تبويب «المقاولين».</div>';
   cons.concat(hid).forEach(function(p){h+=partyRow(p)});
@@ -281,7 +290,7 @@ function renderSettings(){
   var h=updateBanner();
   h+='<div class="card"><h4>النسخة الاحتياطية</h4><div class="lbl">البيانات محفوظة على هذا الجوال فقط. احفظ نسخة كل فترة وابعتها لحالك على الواتساب، حتى إذا ضاع الجوال أو انمسح البرنامج ترجّعها.</div><div class="lbl">آخر نسخة: '+(last?fmtDate(last):'لا يوجد')+'</div><div class="row"><button class="btn pri" id="bk">حفظ نسخة</button><button class="btn" id="rs">استرجاع نسخة</button></div></div>';
   h+='<div class="card"><h4>إصدار البرنامج: '+APP_VERSION+'</h4>'+(isNative()?'<div class="lbl">يتحقق البرنامج من التحديثات تلقائياً عند فتحه (إذا في إنترنت)، وتصلك بدون تنزيل ملف جديد.</div>'+(pu?'':'<button class="btn" id="chkupd" style="width:100%">التحقق من التحديث</button>'):'<div class="lbl">التحديثات التلقائية متوفرة في تطبيق الأندرويد.</div>')+'</div>';
-  h+='<div class="card"><h4>حذف كل البيانات</h4><div class="lbl">يحذف كل الطلبيات من هذا الجوال. المقاولين بيضلوا.</div><button class="btn danger" id="wipe" style="width:100%">حذف كل الطلبيات</button></div>';
+  h+='<div class="card"><h4>حذف كل البيانات</h4><div class="lbl">يحذف كل الطلبيات والملاحظات من هذا الجوال. المقاولين بيضلوا.</div><button class="btn danger" id="wipe" style="width:100%">حذف كل الطلبيات</button></div>';
   $('app').innerHTML=h;
 }
 
@@ -297,9 +306,15 @@ function reportData(from,to,pid){
     });
     if(dt[0]||dt[1]){byDay.push({d:d,c:dt});tot[0]+=dt[0];tot[1]+=dt[1]}
   });
+  var notes=[];
+  Object.keys(db.notes).filter(function(d){return d>=from&&d<=to}).sort().forEach(function(d){
+    Object.keys(db.notes[d]).forEach(function(k){var id=Number(k);if(pid&&id!==pid)return;var pp=party(id);notes.push({d:d,name:pp?pp.name:'',pid:id,t:db.notes[d][k]})});
+  });
   var order=staff().concat(contractors(false),contractors(true));
   var rows=order.filter(function(p){return per[p.id]}).map(function(p){return {name:p.name,c:per[p.id]}});
-  return {rows:rows,byDay:byDay,tot:tot};
+  var ord={};order.forEach(function(p,i){ord[p.id]=i});
+  notes.sort(function(a,b){return a.d<b.d?-1:a.d>b.d?1:(ord[a.pid]||0)-(ord[b.pid]||0)});
+  return {rows:rows,byDay:byDay,tot:tot,notes:notes};
 }
 function curReport(){return buildReport(ui.rpt.from,ui.rpt.to,ui.rpt.pid?Number(ui.rpt.pid):0)}
 function buildReport(from,to,pid){
@@ -315,6 +330,11 @@ function buildReport(from,to,pid){
   h+='<h2>حسب اليوم</h2><table><thead><tr><th>التاريخ</th><th>اليوم</th><th>غداء</th><th>عشاء</th><th>المجموع</th></tr></thead><tbody>';
   d.byDay.forEach(function(x){h+='<tr><td>'+fmtDate(x.d)+'</td><td>'+weekday(x.d)+'</td><td>'+x.c[0]+'</td><td>'+x.c[1]+'</td><td>'+(x.c[0]+x.c[1])+'</td></tr>'});
   h+='<tr class="tt"><td>المجموع</td><td>'+d.byDay.length+' يوم</td><td>'+d.tot[0]+'</td><td>'+d.tot[1]+'</td><td>'+(d.tot[0]+d.tot[1])+'</td></tr></tbody></table>';
+  if(d.notes.length){
+    h+='<h2>الملاحظات</h2><table><thead><tr><th style="width:110px">التاريخ</th>'+(p?'':'<th style="width:170px">الجهة</th>')+'<th>الملاحظة</th></tr></thead><tbody>';
+    d.notes.forEach(function(x){h+='<tr><td>'+fmtDate(x.d)+'</td>'+(p?'':'<td>'+esc(x.name)+'</td>')+'<td class="tx" style="text-align:right">'+esc(x.t)+'</td></tr>'});
+    h+='</tbody></table>';
+  }
   h+='<div class="foot">طُبع في '+fmtDate(todayStr())+'</div></div>';
   var fn='meals-'+(p?'p'+p.id+'-':'')+from+(from===to?'':'_'+to)+'.pdf';
   return {title:title,filename:fn,html:h,data:d};
@@ -336,7 +356,13 @@ function showReport(){
   var d=reportData(r.from,r.to,r.pid?Number(r.pid):0);
   var h='<div class="card">'+'<div class="tots"><div class="tl"><span>غداء</span><b>'+d.tot[0]+'</b></div><div class="td"><span>عشاء</span><b>'+d.tot[1]+'</b></div><div><span>المجموع</span><b>'+(d.tot[0]+d.tot[1])+'</b></div></div>';
   h+='<div class="row"><button class="btn" id="rview">معاينة</button><button class="btn" id="rprint">طباعة</button><button class="btn pri" id="rpdf">إرسال PDF</button></div></div>';
-  if(!d.byDay.length){$('rres').innerHTML=h+'<div class="card empty">لا يوجد طلبيات بهالفترة</div>';return}
+  var nh='';
+  if(d.notes.length){
+    nh='<div class="card"><h4>الملاحظات ('+d.notes.length+')</h4>';
+    d.notes.forEach(function(x){nh+='<div class="it" data-goday="'+x.d+'" style="display:block"><div class="lbl" style="margin:0 0 3px">'+fmtDate(x.d)+' · '+esc(x.name)+'</div><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(x.t)+'</div></div>'});
+    nh+='</div>';
+  }
+  if(!d.byDay.length){$('rres').innerHTML=h+'<div class="card empty">لا يوجد طلبيات بهالفترة</div>'+nh;return}
   if(!r.pid){
     h+='<div class="card"><h4>حسب الجهة</h4><table class="t"><thead><tr><th>الجهة</th><th>غداء</th><th>عشاء</th><th>المجموع</th></tr></thead><tbody>';
     d.rows.forEach(function(x){h+='<tr><td>'+esc(x.name)+'</td><td class="l">'+x.c[0]+'</td><td class="d">'+x.c[1]+'</td><td>'+(x.c[0]+x.c[1])+'</td></tr>'});
@@ -345,7 +371,7 @@ function showReport(){
   h+='<div class="card"><h4>حسب اليوم</h4><table class="t"><thead><tr><th>التاريخ</th><th>غداء</th><th>عشاء</th><th>المجموع</th></tr></thead><tbody>';
   d.byDay.forEach(function(x){h+='<tr data-goday="'+x.d+'"><td>'+fmtDate(x.d)+'</td><td class="l">'+x.c[0]+'</td><td class="d">'+x.c[1]+'</td><td>'+(x.c[0]+x.c[1])+'</td></tr>'});
   h+='</tbody></table><div class="lbl" style="margin-top:8px">اضغط على أي يوم لتفتح طلبيته.</div></div>';
-  $('rres').innerHTML=h;
+  $('rres').innerHTML=h+nh;
 }
 
 /* ---------- sending the order ---------- */
@@ -410,6 +436,13 @@ function openRename(pid){
   var p=party(pid);if(!p)return;
   $('sheet').innerHTML='<h3>تعديل اسم المقاول</h3><input id="rn" value="'+esc(p.name)+'"><div class="row"><button class="btn pri" id="rnsave" data-pid="'+pid+'">حفظ</button><button class="btn" id="rncancel">إلغاء</button></div>';
   openSheet();
+}
+function openNote(pid){
+  var p=party(pid);if(!p)return;
+  var n=getNote(ui.day,pid);
+  $('sheet').innerHTML='<h3>ملاحظة: '+esc(p.name)+'</h3><div class="lbl">'+weekday(ui.day)+' '+fmtDate(ui.day)+'</div><textarea id="ntx" placeholder="مثلاً: أحمد ما نزل على الشغل، خصم وجبة غداء">'+esc(n)+'</textarea><div class="row"><button class="btn pri" id="ntsave" data-pid="'+pid+'">حفظ</button>'+(n?'<button class="btn danger" id="ntdel" data-pid="'+pid+'">حذف</button>':'')+'<button class="btn" id="rncancel">إلغاء</button></div>';
+  openSheet();
+  setTimeout(function(){var t=$('ntx');if(t){t.focus();t.setSelectionRange(t.value.length,t.value.length)}},250);
 }
 function nameTaken(nm,except){return db.parties.some(function(p){return p.id!==except&&p.name===nm})}
 
@@ -504,7 +537,7 @@ async function printAny(rep){
   }catch(e){toast('تعذر الطباعة: '+(e&&e.message||e))}
 }
 async function sharePDF(rep){
-  if(!rep.data.byDay.length)return toast('لا يوجد طلبيات بهالفترة');
+  if(!rep.data.byDay.length&&!rep.data.notes.length)return toast('لا يوجد طلبيات بهالفترة');
   toast('جارٍ تجهيز الملف...');
   try{await shareFile(await makePDF(rep.html),rep.filename,rep.title)}
   catch(e){toast('تعذر إنشاء PDF: '+(e&&e.message||e))}
@@ -512,7 +545,7 @@ async function sharePDF(rep){
 
 /* ---------- backup ---------- */
 async function doBackup(){
-  var payload=JSON.stringify({app:'restaurant-meals',version:1,exported:new Date().toISOString(),seq:db.seq,parties:db.parties,days:db.days});
+  var payload=JSON.stringify({app:'restaurant-meals',version:1,exported:new Date().toISOString(),seq:db.seq,parties:db.parties,days:db.days,notes:db.notes});
   var ok=await shareFile(new Blob([payload],{type:'application/json'}),'restaurant-meals-backup-'+todayStr()+'.json','نسخة احتياطية - طلبية المطعم');
   if(ok){lsSet(KEY_BK,todayStr());if(ui.tab==='set')renderSettings();toast('تم حفظ النسخة')}
 }
@@ -533,10 +566,16 @@ function doRestore(file){
       });
       if(Object.keys(o).length){days[k]=o;n++}
     });
+    var notes={};
+    Object.keys(d.notes||{}).forEach(function(k){
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(k))return;
+      var o={};Object.keys(d.notes[k]||{}).forEach(function(pid){var t=d.notes[k][pid];if(ids[pid]&&typeof t==='string'&&t.trim())o[pid]=t});
+      if(Object.keys(o).length)notes[k]=o;
+    });
     confirmBox('سيتم استبدال البيانات الحالية ('+Object.keys(db.days).length+' يوم) بـ '+n+' يوم من الملف. متابعة؟','استرجاع',true).then(function(ok){
       if(!ok)return;
       lsSet(KEY_PREV,JSON.stringify(db));
-      db={seq:d.seq||0,parties:parties,days:days};fixDb();
+      db={seq:d.seq||0,parties:parties,days:days,notes:notes};fixDb();
       save();render();toast('تم الاسترجاع');
     });
   };
@@ -547,7 +586,7 @@ function doRestore(file){
 function parsePM(s){var a=s.split(':');return {pid:Number(a[0]),meal:Number(a[1])}}
 document.addEventListener('click',function(ev){
   var t=ev.target;
-  var el=t.closest?t.closest('[data-tab],[data-inc],[data-dec],[data-pren],[data-pdel],[data-pshow],[data-rq],[data-goday],#dprev,#dnext,#dtoday,#send,#copyprev,#padd,#rnsave,#rncancel,#rview,#rpdf,#rprint,#vclose,#vzoom,#vprint,#vpdf,#applyupd,#chkupd,#bk,#rs,#wipe'):null;
+  var el=t.closest?t.closest('[data-tab],[data-inc],[data-dec],[data-pren],[data-pdel],[data-pshow],[data-rq],[data-goday],[data-note],#ntsave,#ntdel,#dprev,#dnext,#dtoday,#send,#copyprev,#padd,#rnsave,#rncancel,#rview,#rpdf,#rprint,#vclose,#vzoom,#vprint,#vpdf,#applyupd,#chkupd,#bk,#rs,#wipe'):null;
   if(!el)return;
   var x;
   if(el.dataset.tab){setTab(el.dataset.tab);return}
@@ -558,6 +597,7 @@ document.addEventListener('click',function(ev){
     var inp=document.querySelector('[data-cnt="'+x.pid+':'+x.meal+'"]');if(inp)inp.value=getC(ui.day,x.pid)[x.meal]||'';
     refreshTotals();return;
   }
+  if(el.dataset.note){openNote(Number(el.dataset.note));return}
   if(el.dataset.pren){openRename(Number(el.dataset.pren));return}
   if(el.dataset.pdel){
     var p=party(Number(el.dataset.pdel));if(!p)return;
@@ -594,6 +634,11 @@ document.addEventListener('click',function(ev){
       if(nameTaken(nn,pid))return toast('هذا الاسم موجود');
       if(pp){pp.name=nn;if(save()){closeSheet();renderParties()}}break;
     case 'rncancel':closeSheet();break;
+    case 'ntsave':
+      var nt=String($('ntx').value||'').replace(/[ \t]+\n/g,'\n').trim();
+      if(setNote(ui.day,Number(el.dataset.pid),nt)){closeSheet();renderDay();toast(nt?'تم حفظ الملاحظة':'تم حذف الملاحظة')}break;
+    case 'ntdel':
+      if(setNote(ui.day,Number(el.dataset.pid),'')){closeSheet();renderDay();toast('تم حذف الملاحظة')}break;
     case 'rview':openPreview(curReport());break;
     case 'rpdf':sharePDF(curReport());break;
     case 'rprint':printAny(curReport());break;
@@ -610,7 +655,7 @@ document.addEventListener('click',function(ev){
         if(!ok)return;
         return confirmBox('تأكيد أخير: حذف كل الطلبيات؟','نعم، احذف',true).then(function(ok2){
           if(!ok2)return;
-          lsSet(KEY_PREV,JSON.stringify(db));db.days={};save();render();toast('تم الحذف');
+          lsSet(KEY_PREV,JSON.stringify(db));db.days={};db.notes={};save();render();toast('تم الحذف');
         });
       });break;
   }
