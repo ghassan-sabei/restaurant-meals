@@ -1,0 +1,8 @@
+{
+  "appId": "com.restaurantmeals.app",
+  "appName": "طلبية المطعم",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}
