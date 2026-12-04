@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#c2410c">
-<meta name="app-version" content="3">
+<meta name="app-version" content="4">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <title>طلبية المطعم</title>
@@ -138,7 +138,7 @@ var db=freshDb();
 var ui={tab:'day',day:todayStr(),rpt:{from:monthStart(),to:todayStr(),pid:''}};
 var sheetOpen=false,viewerOpen=false,viewRep=null,zoomed=false,rcache={};
 
-function freshDb(){return {seq:2,parties:STAFF.map(function(p){return {id:p.id,name:p.name,kind:p.kind}}),days:{},notes:{}}}
+function freshDb(){return {seq:2,parties:STAFF.map(function(p){return {id:p.id,name:p.name,kind:p.kind}}),days:{},notes:{},settings:{}}}
 
 /* ---------- in-app updates ---------- */
 var UPDATE_URL=window.__RML_UPDATE_URL||'https://raw.githubusercontent.com/ghassan-sabei/restaurant-meals/main/www/app.html';
@@ -195,6 +195,7 @@ function fixDb(){
   if(!Array.isArray(db.parties))db.parties=[];
   if(!db.days||typeof db.days!=='object')db.days={};
   if(!db.notes||typeof db.notes!=='object')db.notes={};
+  if(!db.settings||typeof db.settings!=='object')db.settings={};
   STAFF.forEach(function(s){if(!db.parties.some(function(p){return p.id===s.id}))db.parties.unshift({id:s.id,name:s.name,kind:'staff'})});
   db.seq=db.parties.reduce(function(m,p){return Math.max(m,p.id)},Math.max(db.seq||0,2));
 }
@@ -240,7 +241,7 @@ function backupWarn(){
 
 function counterHTML(pid,meal,v){
   var cls=meal?'cd':'cl',k=meal?'عشاء':'غداء';
-  return '<div class="cnt '+cls+'"><span class="k">'+k+'</span><button data-dec="'+pid+':'+meal+'">−</button><input inputmode="numeric" data-cnt="'+pid+':'+meal+'" value="'+(v||'')+'" placeholder="0"><button data-inc="'+pid+':'+meal+'">+</button></div>';
+  return '<div class="cnt '+cls+'"><span class="k">'+k+'</span><button data-dec="'+pid+':'+meal+'">−</button><input inputmode="numeric" data-cnt="'+pid+':'+meal+'" value="'+(v||'')+'" placeholder="0"'+(dayOpen(ui.day)?'':' readonly')+'><button data-inc="'+pid+':'+meal+'">+</button></div>';
 }
 function partyRow(p){
   var c=getC(ui.day,p.id);
@@ -256,6 +257,7 @@ function renderDay(){
   var h=updateBanner()+backupWarn();
   h+='<div class="card"><div class="daybar"><button class="sm" id="dprev">‹</button><input type="date" id="dday" value="'+ui.day+'"><button class="sm" id="dnext">›</button></div>';
   h+='<div class="wd">'+weekday(ui.day)+(isToday?' — اليوم':'')+(isToday?'':' · <a href="#" id="dtoday" style="color:var(--pri)">رجوع لليوم</a>')+'</div></div>';
+  h+=lockBar(ui.day);
   h+='<div class="card" id="totcard">'+totalsHTML()+'<div class="row"><button class="btn wa" id="send">إرسال الطلبية للمطعم</button></div><div class="row" style="margin-top:8px"><button class="btn" id="copyprev">نسخ آخر طلبية</button></div></div>';
   h+='<div class="card"><div class="sec">الموظفين</div>';
   staff().forEach(function(p){h+=partyRow(p)});
@@ -290,6 +292,7 @@ function renderParties(){
 function renderSettings(){
   var last=lsGet(KEY_BK),pu=pendingUpdate();
   var h=updateBanner()+syncCard();
+  h+=pwCard();
   h+='<div class="card"><h4>النسخة الاحتياطية</h4><div class="lbl">'+(SY.code?'البيانات محفوظة على السيرفر وعلى الجوال. النسخة الاحتياطية زيادة أمان.':'البيانات محفوظة على هذا الجوال فقط.')+' </div><div class="lbl">احفظ نسخة كل فترة وابعتها لحالك على الواتساب، حتى إذا ضاع الجوال أو انمسح البرنامج ترجّعها.</div><div class="lbl">آخر نسخة: '+(last?fmtDate(last):'لا يوجد')+'</div><div class="row"><button class="btn pri" id="bk">حفظ نسخة</button><button class="btn" id="rs">استرجاع نسخة</button></div></div>';
   h+='<div class="card"><h4>إصدار البرنامج: '+APP_VERSION+'</h4>'+(isNative()?'<div class="lbl">يتحقق البرنامج من التحديثات تلقائياً عند فتحه (إذا في إنترنت)، وتصلك بدون تنزيل ملف جديد.</div>'+(pu?'':'<button class="btn" id="chkupd" style="width:100%">التحقق من التحديث</button>'):'<div class="lbl">التحديثات التلقائية متوفرة في تطبيق الأندرويد.</div>')+'</div>';
   h+='<div class="card"><h4>حذف كل البيانات</h4><div class="lbl">'+(SY.code?'يحذف كل الطلبيات والملاحظات من <b>كل الجوالات المتصلة</b>. المقاولين بيضلوا.':'يحذف كل الطلبيات والملاحظات من هذا الجوال. المقاولين بيضلوا.')+'</div><button class="btn danger" id="wipe" style="width:100%">حذف كل الطلبيات</button></div>';
@@ -580,12 +583,106 @@ function doRestore(file){
     confirmBox('سيتم استبدال البيانات الحالية ('+Object.keys(db.days).length+' يوم) بـ '+n+' يوم من الملف. متابعة؟','استرجاع',true).then(function(ok){
       if(!ok)return;
       lsSet(KEY_PREV,JSON.stringify(db));
-      db={seq:d.seq||0,parties:parties,days:days,notes:notes};fixDb();
+      db={seq:d.seq||0,parties:parties,days:days,notes:notes,settings:db.settings||{}};fixDb();
       save();render();toast('تم الاسترجاع');
     });
   };
   r.readAsText(file);
 }
+
+/* ---------- day lock ----------
+   Every day locks by itself at 12 midnight. A locked day can still be viewed, sent and printed;
+   changing it needs the management password, which opens that day on THIS phone for 60 minutes.
+   Only the password's hash is kept, as setting "adminPw", and it reaches every phone with the sync.
+   The master password (same as the other SATCON apps) always works too. */
+function pwHash(str){var h1=0xdeadbeef^7,h2=0x41c6ce57^7;str="satcon|"+str;
+  for(var i=0,ch;i<str.length;i++){ch=str.charCodeAt(i);h1=Math.imul(h1^ch,2654435761);h2=Math.imul(h2^ch,1597334677)}
+  h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+  return(h2>>>0).toString(16)+(h1>>>0).toString(16)}
+/* master password: only its SHA-256 is here (the code is public). Same as the other SATCON apps. */
+var MASTER="735c8380c4c1fb3973aae8df3cfa84b84f9ed342cf934364a459cb4be547f9a9";
+function sha256(m){function R(n,x){return(x>>>n)|(x<<(32-n))}var K=[],H=[],i,j,pr=[],c=2;
+  while(pr.length<64){for(j=2;j*j<=c;j++)if(c%j===0)break;if(j*j>c)pr.push(c);c++}
+  for(i=0;i<64;i++){K[i]=(Math.pow(pr[i],1/3)%1)*4294967296|0;if(i<8)H[i]=(Math.pow(pr[i],1/2)%1)*4294967296|0}
+  m=unescape(encodeURIComponent(m));var l=m.length*8,w=[];for(i=0;i<m.length;i++)w[i>>2]|=m.charCodeAt(i)<<(24-(i%4)*8);
+  w[l>>5]|=0x80<<(24-l%32);w[((l+64>>9)<<4)+15]=l;
+  for(i=0;i<w.length;i+=16){var a=H.slice(0),W=[];for(j=0;j<64;j++){if(j<16)W[j]=w[i+j]|0;else{var x=W[j-15],y=W[j-2];
+      W[j]=(W[j-16]+(R(7,x)^R(18,x)^(x>>>3))+W[j-7]+(R(17,y)^R(19,y)^(y>>>10)))|0}
+    var t1=(a[7]+(R(6,a[4])^R(11,a[4])^R(25,a[4]))+((a[4]&a[5])^(~a[4]&a[6]))+K[j]+W[j])|0,t2=((R(2,a[0])^R(13,a[0])^R(22,a[0]))+((a[0]&a[1])^(a[0]&a[2])^(a[1]&a[2])))|0;
+    a=[(t1+t2)|0].concat(a);a[4]=(a[4]+t1)|0;a.pop()}
+    for(j=0;j<8;j++)H[j]=(H[j]+a[j])|0}
+  return H.map(function(v){return("00000000"+(v>>>0).toString(16)).slice(-8)}).join("")}
+function isAdminPw(v){return(!!db.settings.adminPw&&pwHash(v)===db.settings.adminPw)||sha256('satcon-master|'+v)===MASTER}
+var KEY_UNL='rml_unlk',KEY_NOW='rml_maxnow',UNLOCK_MS=60*60000;
+/* "now" can't be moved back by changing the phone clock (a jump of more than 3 days is taken as a wrong clock) */
+function nowSafe(){var n=Date.now(),m=parseInt(lsGet(KEY_NOW)||'0',10)||0;
+  if(n>=m||m-n>3*86400000){lsSet(KEY_NOW,String(n));return n}return m}
+function todaySafe(){return ds(new Date(nowSafe()))}
+function dayLocked(d){return d<todaySafe()}
+function unl(){var u={};try{u=JSON.parse(lsGet(KEY_UNL))||{}}catch(e){}var n=Date.now(),k;for(k in u)if(!(u[k]>n&&u[k]-n<=UNLOCK_MS))delete u[k];return u}
+function setUnl(d,v){var u=unl();if(v)u[d]=v;else delete u[d];lsSet(KEY_UNL,JSON.stringify(u))}
+function dayOpen(d){return !dayLocked(d)||!!unl()[d]}
+function leftTxt(d){var t=unl()[d];if(!t)return '';var s=Math.max(0,Math.round((t-Date.now())/1000));return Math.floor(s/60)+':'+pad(s%60)}
+function lockBar(d){
+  if(!dayLocked(d))return d===todaySafe()?'<div class="lbl" style="text-align:center;margin:-4px 0 10px">🔒 هاليوم بيتقفل لحاله الساعة 12 بالليل</div>':'';
+  if(unl()[d])return '<div class="card" style="display:flex;align-items:center;gap:8px;background:#fff7e0;border:2px solid #f0b429"><div style="flex:1">🔓 مفتوح للتعديل على هالجوال <b data-lkt="'+d+'" dir="ltr">'+leftTxt(d)+'</b></div><button class="sm" id="lknow" style="color:var(--out)">🔒 قفل الآن</button></div>';
+  return '<div class="card" style="background:#eef1f8;border:2px solid #2b3a67"><b>🔒 هاليوم مقفل</b><div class="lbl" style="margin:4px 0 0">فيك تشوف وتبعت وتطبع. للتعديل اضغط على أي شي، بيطلب كلمة سر الإدارة.</div></div>';
+}
+/* password window; mustHave: ask even when no password was set yet (only the master password works then) */
+function requireAdmin(mustHave,then){
+  var has=!!db.settings.adminPw;
+  if(!has&&!mustHave){then();return}
+  $('sheet').innerHTML='<h3>🔒 كلمة سر الإدارة</h3>'+(has?'':'<div class="lbl warn" style="padding:8px;border-radius:8px">ما في كلمة سر إدارة محطوطة لهلق. حطها من الإعدادات، أو اكتب كلمة السر الرئيسية.</div>')+
+    '<input type="password" id="pwI" autocomplete="off" style="font-size:20px"><div class="lbl" id="pwE" style="color:var(--out);display:none;margin-top:6px">كلمة السر غلط</div>'+
+    '<div class="row"><button class="btn pri" id="pwOk">متابعة</button><button class="btn" id="rncancel">إلغاء</button></div>';
+  openSheet();
+  var i=$('pwI');setTimeout(function(){i.focus()},250);
+  function ok(){if(!isAdminPw(i.value)){$('pwE').style.display='';i.value='';i.focus();return}closeSheet();setTimeout(then,60)}
+  $('pwOk').onclick=ok;i.onkeydown=function(e){if(e.key==='Enter')ok()};
+}
+function askUnlock(d){requireAdmin(true,function(){setUnl(d,Date.now()+UNLOCK_MS);renderDay(true);toast('اليوم مفتوح للتعديل على هالجوال لمدة ساعة')})}
+function pwCard(){var has=!!db.settings.adminPw;
+  return '<div class="card"><h4>🔒 كلمة سر الإدارة</h4><div class="lbl">كل يوم بيتقفل لحاله الساعة 12 بالليل، وتعديله بعدها بدو هالكلمة. وكمان حذف كل الطلبيات واسترجاع نسخة. '+(has?'<b>محطوطة</b>'+(SY.code?'، وهي نفسها على كل الجوالات المتصلة.':'.'):'<b>مش محطوطة لهلق.</b>')+'</div><button class="btn" id="pwSet" style="width:100%">'+(has?'تغيير كلمة السر':'تعيين كلمة السر')+'</button></div>';
+}
+function pwEditor(){
+  var has=!!db.settings.adminPw;
+  $('sheet').innerHTML='<h3>'+(has?'تغيير':'تعيين')+' كلمة سر الإدارة</h3>'+
+    (has?'<div class="lbl">كلمة السر الحالية</div><input type="password" id="pwO" autocomplete="off">':'')+
+    '<div class="lbl" style="margin-top:8px">كلمة السر الجديدة</div><input type="password" id="pwN" autocomplete="off"><div class="lbl" style="margin-top:8px">أعد كتابتها</div><input type="password" id="pwN2" autocomplete="off">'+
+    '<div class="lbl" id="pwE" style="color:var(--out);margin-top:6px"></div><div class="row"><button class="btn pri" id="pwSave">حفظ</button><button class="btn" id="rncancel">إلغاء</button></div>';
+  openSheet();
+  $('pwSave').onclick=function(){var e=$('pwE');
+    if(has&&!isAdminPw($('pwO').value)){e.textContent='كلمة السر الحالية غلط';return}
+    var a=$('pwN').value,b=$('pwN2').value;
+    if(a.length<4){e.textContent='لازم تكون 4 أحرف أو أرقام على الأقل';return}
+    if(a!==b){e.textContent='الكلمتين مش متطابقين';return}
+    db.settings.adminPw=pwHash(a);if(save()){closeSheet();renderSettings();toast('انحفظت كلمة سر الإدارة')}};
+}
+/* stop every change to a locked day before its own handler runs */
+var LOCK_SEL='[data-inc],[data-dec],[data-cnt],[data-note],#copyprev,#ntsave,#ntdel';
+['click','focusin','input','keydown'].forEach(function(t){
+  document.addEventListener(t,function(e){
+    var el=e.target&&e.target.closest?e.target.closest(LOCK_SEL):null;
+    if(!el||ui.tab!=='day'||dayOpen(ui.day))return;
+    if(t==='keydown'&&!el.matches('[data-cnt]'))return;
+    e.preventDefault();e.stopImmediatePropagation();
+    if(t==='input'){el.value=getC(ui.day,parsePM(el.dataset.cnt).pid)[parsePM(el.dataset.cnt).meal]||'';return}
+    if(t!=='click'&&t!=='focusin')return;
+    if(el.blur)el.blur();
+    if(el.id==='ntsave'||el.id==='ntdel'){closeSheet();toast('خلص وقت الفتح، اليوم رجع مقفل');setTimeout(function(){renderDay(true)},60);return}
+    if(!sheetOpen&&$('cf').classList.contains('hidden'))askUnlock(ui.day);
+  },true)});
+document.addEventListener('click',function(e){var t=e.target;
+  if(t.closest&&t.closest('#lknow')){setUnl(ui.day,0);renderDay(true)}
+  else if(t.closest&&t.closest('#pwSet'))pwEditor()});
+/* the countdown, the relock when it ends, and 12 midnight */
+var lastToday=todaySafe();
+setInterval(function(){
+  var gone=false;Array.prototype.forEach.call(document.querySelectorAll('[data-lkt]'),function(e){var v=leftTxt(e.getAttribute('data-lkt'));if(!v)gone=true;else e.textContent=v});
+  var td=todaySafe(),turned=td!==lastToday;
+  if(turned){if(ui.day===lastToday&&!sheetOpen)ui.day=td;lastToday=td}
+  if((gone||turned)&&ui.tab==='day'&&!sheetOpen&&!viewerOpen){var a=document.activeElement;if(a&&a.blur)a.blur();renderDay()}
+},1000);
 
 /* ---------- events ---------- */
 /* ---------- sync between phones (Firebase), like the stock and attendance apps: no email ----------
@@ -594,6 +691,7 @@ function doRestore(file){
      "p<id>"          a party (contractor or staff section): {name,kind,hidden}
      "c<date>_<pid>"  one party's meals on one day: {v:[lunch,dinner]}
      "n<date>_<pid>"  one party's note on one day: {t}
+     "s<name>"        a setting shared by all phones (the management password hash): {v}
    Each phone keeps its own copy and works without internet. Every local change waits in PEND until the
    server confirms it, so nothing is lost if the app closes offline, and changes from the server never
    overwrite an item that still has an unsent local change. */
@@ -615,6 +713,7 @@ function allRecs(){var m={};
   db.parties.forEach(function(p){var o={name:p.name,kind:p.kind};if(p.hidden)o.hidden=true;m['p'+p.id]=JSON.stringify(o)});
   Object.keys(db.days).forEach(function(d){var r=db.days[d];Object.keys(r).forEach(function(pid){m['c'+d+'_'+pid]=JSON.stringify({v:[r[pid][0]||0,r[pid][1]||0]})})});
   Object.keys(db.notes).forEach(function(d){var r=db.notes[d];Object.keys(r).forEach(function(pid){m['n'+d+'_'+pid]=JSON.stringify({t:r[pid]})})});
+  Object.keys(db.settings||{}).forEach(function(k){m['s'+k]=JSON.stringify({v:db.settings[k]})});
   return m}
 function recById(id){var s=allRecs()[id];return s?JSON.parse(s):null}
 function shadowInit(){SHADOW=allRecs()}
@@ -632,6 +731,9 @@ function applyRec(id,x){var k=id.charAt(0),r,d,pid;
     var np={id:pid,name:String(x.name||''),kind:x.kind==='staff'?'staff':'con'};if(x.hidden)np.hidden=true;
     if(i<0){db.parties.push(np);if(pid>db.seq)db.seq=pid;return true}
     if(JSON.stringify(db.parties[i])===JSON.stringify(np))return false;db.parties[i]=np;return true}
+  if(k==='s'){var sk=id.slice(1);
+    if(x.deleted){if(!(sk in db.settings))return false;delete db.settings[sk];return true}
+    if(JSON.stringify(db.settings[sk])===JSON.stringify(x.v))return false;db.settings[sk]=x.v;return true}
   if(k!=='c'&&k!=='n')return false;
   d=id.slice(1,11);pid=id.slice(12);var box=k==='c'?db.days:db.notes;
   if(x.deleted){if(!box[d]||!(pid in box[d]))return false;delete box[d][pid];if(!Object.keys(box[d]).length)delete box[d];return true}
@@ -801,15 +903,15 @@ document.addEventListener('click',function(ev){
     case 'syNow':if(!SST.ready)startSync();else{flush();listen()}updBadge();break;
     case 'syOut':syOut();break;
     case 'syncB':setTab('set');break;
-    case 'rs':$('restoreFile').click();break;
-    case 'wipe':
+    case 'rs':requireAdmin(false,function(){$('restoreFile').click()});break;
+    case 'wipe':requireAdmin(false,function(){
       confirmBox('سيتم حذف كل الطلبيات نهائياً من '+(SY.code?'كل الجوالات المتصلة':'هذا الجوال')+'. هل أخذت نسخة احتياطية؟','متابعة',true).then(function(ok){
         if(!ok)return;
         return confirmBox('تأكيد أخير: حذف كل الطلبيات؟','نعم، احذف',true).then(function(ok2){
           if(!ok2)return;
           lsSet(KEY_PREV,JSON.stringify(db));db.days={};db.notes={};save();render();toast('تم الحذف');
         });
-      });break;
+      })});break;
   }
 });
 document.addEventListener('input',function(ev){
