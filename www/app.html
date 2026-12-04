@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#c2410c">
-<meta name="app-version" content="5">
+<meta name="app-version" content="6">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <title>طلبية المطعم</title>
@@ -225,7 +225,8 @@ function lastDayBefore(d){var ks=Object.keys(db.days).filter(function(k){return 
 /* ---------- rendering ---------- */
 function setTab(t){ui.tab=t;render()}
 function render(keepScroll){
-  Array.prototype.forEach.call(document.querySelectorAll('#nav button'),function(b){b.classList.toggle('on',b.dataset.tab===ui.tab)});
+  if(isReader()&&ui.tab==='par')ui.tab='day';
+  Array.prototype.forEach.call(document.querySelectorAll('#nav button'),function(b){b.classList.toggle('on',b.dataset.tab===ui.tab);if(b.dataset.tab==='par')b.style.display=isReader()?'none':''});
   $('hd').innerHTML=esc({day:'طلبية المطعم',rpt:'التقارير',par:'المقاولين',set:'الإعدادات'}[ui.tab])+' <span id="syncB" style="font-size:14px;cursor:pointer">'+badgeTxt()+'</span>';
   ({day:renderDay,rpt:renderReports,par:renderParties,set:renderSettings})[ui.tab]();
   if(!keepScroll)window.scrollTo(0,0);
@@ -245,8 +246,8 @@ function counterHTML(pid,meal,v){
 }
 function partyRow(p){
   var c=getC(ui.day,p.id);
-  var n=getNote(ui.day,p.id);
-  return '<div class="prow"><div class="nm">'+esc(p.name)+(p.hidden?' <span class="tag">مخفي</span>':'')+'<button class="nt" data-note="'+p.id+'">📝 '+(n?'تعديل الملاحظة':'ملاحظة')+'</button></div>'+(n?'<div class="note" data-note="'+p.id+'">'+esc(n)+'</div>':'')+'<div class="cnts">'+counterHTML(p.id,0,c[0])+counterHTML(p.id,1,c[1])+'</div></div>';
+  var n=isReader()?'':getNote(ui.day,p.id);
+  return '<div class="prow"><div class="nm">'+esc(p.name)+(p.hidden?' <span class="tag">مخفي</span>':'')+(isReader()?'':'<button class="nt" data-note="'+p.id+'">📝 '+(n?'تعديل الملاحظة':'ملاحظة')+'</button>')+'</div>'+(n?'<div class="note" data-note="'+p.id+'">'+esc(n)+'</div>':'')+'<div class="cnts">'+counterHTML(p.id,0,c[0])+counterHTML(p.id,1,c[1])+'</div></div>';
 }
 function totalsHTML(){
   var t=dayTotals(ui.day);
@@ -254,18 +255,18 @@ function totalsHTML(){
 }
 function renderDay(){
   var isToday=ui.day===todayStr();
-  var h=updateBanner()+backupWarn();
+  var h=updateBanner()+regBanner()+backupWarn();
   h+='<div class="card"><div class="daybar"><button class="sm" id="dprev">‹</button><input type="date" id="dday" value="'+ui.day+'"><button class="sm" id="dnext">›</button></div>';
   h+='<div class="wd">'+weekday(ui.day)+(isToday?' — اليوم':'')+(isToday?'':' · <a href="#" id="dtoday" style="color:var(--pri)">رجوع لليوم</a>')+'</div></div>';
   h+=lockBar(ui.day);
-  h+='<div class="card" id="totcard">'+totalsHTML()+'<div class="row"><button class="btn wa" id="send">إرسال الطلبية للمطعم</button></div><div class="row" style="margin-top:8px"><button class="btn" id="copyprev">نسخ آخر طلبية</button></div></div>';
+  h+='<div class="card" id="totcard">'+totalsHTML()+(isReader()?'':'<div class="row"><button class="btn wa" id="send">إرسال الطلبية للمطعم</button></div><div class="row" style="margin-top:8px"><button class="btn" id="copyprev">نسخ آخر طلبية</button></div>')+'</div>';
   h+='<div class="card"><div class="sec">الموظفين</div>';
   staff().forEach(function(p){h+=partyRow(p)});
   var cons=contractors(false);
   // hidden contractors still show on a day where they have a record, so old days stay editable
   var hid=contractors(true).filter(function(p){var c=getC(ui.day,p.id);return c[0]||c[1]||getNote(ui.day,p.id)});
   h+='<div class="sec" style="margin-top:12px">المقاولين</div>';
-  if(!cons.length&&!hid.length)h+='<div class="empty">لا يوجد مقاولين بعد.<br>أضفهم من تبويب «المقاولين».</div>';
+  if(!cons.length&&!hid.length)h+='<div class="empty">لا يوجد مقاولين بعد.'+(isReader()?'':'<br>أضفهم من تبويب «المقاولين».')+'</div>';
   cons.concat(hid).forEach(function(p){h+=partyRow(p)});
   h+='</div>';
   $('app').innerHTML=h;
@@ -292,12 +293,15 @@ function renderParties(){
 function renderSettings(){
   var last=lsGet(KEY_BK),pu=pendingUpdate();
   var h=updateBanner()+syncCard();
+  if(isReader()){$('app').innerHTML=h+verCard(pu);return}
   h+=pwCard();
   h+='<div class="card"><h4>النسخة الاحتياطية</h4><div class="lbl">'+(SY.code?'البيانات محفوظة على السيرفر وعلى الجوال. النسخة الاحتياطية زيادة أمان.':'البيانات محفوظة على هذا الجوال فقط.')+' </div><div class="lbl">احفظ نسخة كل فترة وابعتها لحالك على الواتساب، حتى إذا ضاع الجوال أو انمسح البرنامج ترجّعها.</div><div class="lbl">آخر نسخة: '+(last?fmtDate(last):'لا يوجد')+'</div><div class="row"><button class="btn pri" id="bk">حفظ نسخة</button><button class="btn" id="rs">استرجاع نسخة</button></div></div>';
-  h+='<div class="card"><h4>إصدار البرنامج: '+APP_VERSION+'</h4>'+(isNative()?'<div class="lbl">يتحقق البرنامج من التحديثات تلقائياً عند فتحه (إذا في إنترنت)، وتصلك بدون تنزيل ملف جديد.</div>'+(pu?'':'<button class="btn" id="chkupd" style="width:100%">التحقق من التحديث</button>'):'<div class="lbl">التحديثات التلقائية متوفرة في تطبيق الأندرويد.</div>')+'</div>';
+  h+=verCard(pu);
   h+='<div class="card"><h4>حذف كل البيانات</h4><div class="lbl">'+(SY.code?'يحذف كل الطلبيات والملاحظات من <b>كل الجوالات المتصلة</b>. المقاولين بيضلوا.':'يحذف كل الطلبيات والملاحظات من هذا الجوال. المقاولين بيضلوا.')+'</div><button class="btn danger" id="wipe" style="width:100%">حذف كل الطلبيات</button></div>';
   $('app').innerHTML=h;
 }
+
+function verCard(pu){return '<div class="card"><h4>إصدار البرنامج: '+APP_VERSION+'</h4>'+(isNative()?'<div class="lbl">يتحقق البرنامج من التحديثات تلقائياً عند فتحه (إذا في إنترنت)، وتصلك بدون تنزيل ملف جديد.</div>'+(pu?'':'<button class="btn" id="chkupd" style="width:100%">التحقق من التحديث</button>'):'<div class="lbl">التحديثات التلقائية متوفرة في تطبيق الأندرويد.</div>')+'</div>'}
 
 /* ---------- reports ---------- */
 function reportData(from,to,pid){
@@ -621,27 +625,29 @@ function todaySafe(){return ds(new Date(nowSafe()))}
 function dayLocked(d){return d<todaySafe()}
 function unl(){var u={};try{u=JSON.parse(lsGet(KEY_UNL))||{}}catch(e){}var n=Date.now(),k;for(k in u)if(!(u[k]>n&&u[k]-n<=UNLOCK_MS))delete u[k];return u}
 function setUnl(d,v){var u=unl();if(v)u[d]=v;else delete u[d];lsSet(KEY_UNL,JSON.stringify(u))}
-function dayOpen(d){return !dayLocked(d)||!!unl()[d]}
+function dayOpen(d){return !isReader()&&(!dayLocked(d)||!!unl()[d])}
 function leftTxt(d){var t=unl()[d];if(!t)return '';var s=Math.max(0,Math.round((t-Date.now())/1000));return Math.floor(s/60)+':'+pad(s%60)}
 function lockBar(d){
+  if(isReader())return '<div class="card" style="background:#eef1f8;border:2px solid #2b3a67"><b>👁 هالجوال للقراءة فقط</b><div class="lbl" style="margin:4px 0 0">بتشوف الطلبيات وبتطبع التقارير، بس ما فيك تكتب أو تعدّل.</div></div>';
   if(!dayLocked(d))return d===todaySafe()?'<div class="lbl" style="text-align:center;margin:-4px 0 10px">🔒 هاليوم بيتقفل لحاله الساعة 12 بالليل</div>':'';
   if(unl()[d])return '<div class="card" style="display:flex;align-items:center;gap:8px;background:#fff7e0;border:2px solid #f0b429"><div style="flex:1">🔓 مفتوح للتعديل على هالجوال <b data-lkt="'+d+'" dir="ltr">'+leftTxt(d)+'</b></div><button class="sm" id="lknow" style="color:var(--out)">🔒 قفل الآن</button></div>';
   return '<div class="card" style="background:#eef1f8;border:2px solid #2b3a67"><b>🔒 هاليوم مقفل</b><div class="lbl" style="margin:4px 0 0">فيك تشوف وتبعت وتطبع. للتعديل اضغط على أي شي، بيطلب كلمة سر الإدارة.</div></div>';
 }
 /* password window; mustHave: ask even when no password was set yet (only the master password works then) */
-function requireAdmin(mustHave,then){
+function requireAdmin(mustHave,then,raw){
   var has=!!db.settings.adminPw;
   if(!has&&!mustHave){then();return}
-  $('sheet').innerHTML='<h3>🔒 كلمة سر الإدارة</h3>'+(has?'':'<div class="lbl warn" style="padding:8px;border-radius:8px">ما في كلمة سر إدارة محطوطة لهلق. حطها من الإعدادات، أو اكتب كلمة السر الرئيسية.</div>')+
+  $('sheet').innerHTML='<h3>🔒 كلمة سر الإدارة</h3>'+(has||raw?'':'<div class="lbl warn" style="padding:8px;border-radius:8px">ما في كلمة سر إدارة محطوطة لهلق. حطها من الإعدادات، أو اكتب كلمة السر الرئيسية.</div>')+
     '<input type="password" id="pwI" autocomplete="off" style="font-size:20px"><div class="lbl" id="pwE" style="color:var(--out);display:none;margin-top:6px">كلمة السر غلط</div>'+
     '<div class="row"><button class="btn pri" id="pwOk">متابعة</button><button class="btn" id="rncancel">إلغاء</button></div>';
   openSheet();
   var i=$('pwI');setTimeout(function(){i.focus()},250);
-  function ok(){if(!isAdminPw(i.value)){$('pwE').style.display='';i.value='';i.focus();return}closeSheet();setTimeout(then,60)}
+  function ok(){var v=i.value;if(raw?v.length<4:!isAdminPw(v)){$('pwE').style.display='';i.value='';i.focus();return}closeSheet();setTimeout(function(){then(v)},60)}
   $('pwOk').onclick=ok;i.onkeydown=function(e){if(e.key==='Enter')ok()};
 }
 function askUnlock(d){requireAdmin(true,function(){setUnl(d,Date.now()+UNLOCK_MS);renderDay(true);toast('اليوم مفتوح للتعديل على هالجوال لمدة ساعة')})}
 function pwCard(){var has=!!db.settings.adminPw;
+  if(isReader())return '';
   return '<div class="card"><h4>🔒 كلمة سر الإدارة</h4><div class="lbl">كل يوم بيتقفل لحاله الساعة 12 بالليل، وتعديله بعدها بدو هالكلمة. وكمان حذف كل الطلبيات واسترجاع نسخة. '+(has?'<b>محطوطة</b>'+(SY.code?'، وهي نفسها على كل الجوالات المتصلة.':'.'):'<b>مش محطوطة لهلق.</b>')+'</div><button class="btn" id="pwSet" style="width:100%">'+(has?'تغيير كلمة السر':'تعيين كلمة السر')+'</button></div>';
 }
 function pwEditor(){
@@ -656,7 +662,7 @@ function pwEditor(){
     var a=$('pwN').value,b=$('pwN2').value;
     if(a.length<4){e.textContent='لازم تكون 4 أحرف أو أرقام على الأقل';return}
     if(a!==b){e.textContent='الكلمتين مش متطابقين';return}
-    db.settings.adminPw=pwHash(a);if(save()){closeSheet();renderSettings();toast('انحفظت كلمة سر الإدارة')}};
+    db.settings.adminPw=pwHash(a);if(save()){closeSheet();renderSettings();toast('انحفظت كلمة سر الإدارة');serverKey(a)}};
 }
 /* stop every change to a locked day before its own handler runs */
 var LOCK_SEL='[data-inc],[data-dec],[data-cnt],[data-note],#copyprev,#ntsave,#ntdel';
@@ -669,6 +675,7 @@ var LOCK_SEL='[data-inc],[data-dec],[data-cnt],[data-note],#copyprev,#ntsave,#nt
     if(t==='input'){el.value=getC(ui.day,parsePM(el.dataset.cnt).pid)[parsePM(el.dataset.cnt).meal]||'';return}
     if(t!=='click'&&t!=='focusin')return;
     if(el.blur)el.blur();
+    if(isReader()){toast('هالجوال للقراءة فقط');return}
     if(el.id==='ntsave'||el.id==='ntdel'){closeSheet();toast('خلص وقت الفتح، اليوم رجع مقفل');setTimeout(function(){renderDay(true)},60);return}
     if(!sheetOpen&&$('cf').classList.contains('hidden'))askUnlock(ui.day);
   },true)});
@@ -692,6 +699,12 @@ setInterval(function(){
      "c<date>_<pid>"  one party's meals on one day: {v:[lunch,dinner]}
      "n<date>_<pid>"  one party's note on one day: {t}
      "s<name>"        a setting shared by all phones (the management password hash): {v}
+   Server protection (firestore.rules in this repo):
+     p/{code}/d   parties and meal counts: every phone of the project reads, only RECORDING phones write
+     p/{code}/x   notes and settings: only recording phones read or write (the restaurant never sees notes)
+     p/{code}/m/{uid}  a recording phone. A phone becomes one by writing the KEY, which only the server
+                  can compare with p/{code}/k/key (nobody can read it). KEY = sha256 of code + management password.
+   A READ-ONLY phone (the restaurant's) only listens to d and never writes. 
    Each phone keeps its own copy and works without internet. Every local change waits in PEND until the
    server confirms it, so nothing is lost if the app closes offline, and changes from the server never
    overwrite an item that still has an unsent local change. */
@@ -708,7 +721,44 @@ function saveSY(){lsSet(SY_KEY,JSON.stringify(SY))}
 function savePend(){lsSet(PEND_KEY,JSON.stringify(PEND))}
 function pendN(){return Object.keys(PEND).length}
 function mark(k){PEND[k]=Date.now()+Math.random()}
-function colOf(code){return fbx.collection(fdb,'p',code,'d')}
+function colOf(code,c){return fbx.collection(fdb,'p',code,c||'d')}
+function colFor(id){var k=id.charAt(0);return k==='n'||k==='s'?'x':'d'}
+function isReader(){return !!SY.code&&SY.role==='r'}
+function canWrite(){return !!SY.code&&SY.role!=='r'&&!!SY.reg}
+function keyOf(code,pw){return sha256('rml-key|'+code+'|'+pw)}
+function uidNow(){return fauth&&fauth.currentUser&&fauth.currentUser.uid}
+/* make this phone a recording phone of project <code>; fails if the password is wrong */
+function register(code,pw){var k=keyOf(code,pw),uid=uidNow();
+  function mem(){var b=fbx.writeBatch(fdb);b.set(fbx.doc(fdb,'p',code,'m',uid),{k:k,at:Date.now()});return withNet(b.commit())}
+  return mem().catch(function(){var b=fbx.writeBatch(fdb);b.set(fbx.doc(fdb,'p',code,'k','key'),{k:k});return withNet(b.commit()).then(mem)})}
+/* notes and settings used to be in d, where the restaurant could read them: move them to x, once */
+function migrate(){if(!canWrite()||SY.mig)return;var code=SY.code;
+  withNet(fbx.getDocsFromServer(colOf(code))).then(function(q){
+    var del=[];q.docs.forEach(function(d){var id=d.id,k=id.charAt(0);if(k!=='n'&&k!=='s')return;del.push(id);var x=d.data()||{};if(!x.deleted&&!PEND[id])applyRec(id,x)});
+    fixDb();lsSet(KEY,JSON.stringify(db));
+    var all=allRecs();for(var id in all)if(colFor(id)==='x')mark(id);savePend();shadowInit();
+    var b=fbx.writeBatch(fdb);del.slice(0,450).forEach(function(id){b.delete(fbx.doc(fdb,'p',code,'d',id))});
+    return (del.length?b.commit():Promise.resolve()).then(function(){if(del.length>450)return;SY.mig=1;saveSY();flush();needRender=true});
+  }).catch(function(){setTimeout(migrate,30000)})}
+function regDone(){SY.reg=true;SY.role='w';SY.mig=SY.mig||0;saveSY();SST.err='';listen();migrate();flush();render(true)}
+function permErr(e){return /permission/.test(String(e&&e.code||e&&e.message||e))}
+function lostWrite(){if(SY.reg){SY.reg=false;saveSY();needRender=true}}
+/* the server key follows the management password */
+function serverKey(pw){if(!SY.code||isReader())return;
+  ensureFb().then(function(){
+    if(SY.reg){var b=fbx.writeBatch(fdb);b.set(fbx.doc(fdb,'p',SY.code,'k','key'),{k:keyOf(SY.code,pw)});return b.commit()}
+    return register(SY.code,pw).then(function(){regDone();toast('تم تسجيل هالجوال كجوال تسجيل')});
+  }).catch(function(e){toast(permErr(e)?'ما تسجّل الجوال على السيرفر: كلمة السر غير اللي عليه':'ما وصلت كلمة السر للسيرفر، تأكد من الإنترنت وجرب مرة ثانية')})}
+function regBanner(){
+  if(!SY.code||isReader()||SY.reg)return '';
+  return '<div class="card warn"><b>⚠ هالجوال لازم يتسجّل كجوال تسجيل</b><br>بدون هالتسجيل التغييرات بتنحفظ على الجوال بس وما بتنرفع للسيرفر. بدو كلمة سر الإدارة.<div class="row"><button class="btn pri" id="regBtn">تسجيل الجوال</button></div></div>'}
+function askRegister(){
+  if(!db.settings.adminPw){toast('حط كلمة سر الإدارة أول من الإعدادات');setTab('set');return}
+  requireAdmin(true,function(pw){
+    if(pwHash(pw)!==db.settings.adminPw){toast('اكتب كلمة سر الإدارة، مو الرئيسية');return}
+    toast('جارٍ التسجيل...');
+    ensureFb().then(function(){return register(SY.code,pw)}).then(function(){regDone();toast('تم تسجيل الجوال ✓')})
+      .catch(function(e){toast(permErr(e)?'السيرفر رفض: كلمة السر غير اللي عليه':netMsg(e))})})}
 function allRecs(){var m={};
   db.parties.forEach(function(p){var o={name:p.name,kind:p.kind};if(p.hidden)o.hidden=true;m['p'+p.id]=JSON.stringify(o)});
   Object.keys(db.days).forEach(function(d){var r=db.days[d];Object.keys(r).forEach(function(pid){m['c'+d+'_'+pid]=JSON.stringify({v:[r[pid][0]||0,r[pid][1]||0]})})});
@@ -718,7 +768,7 @@ function allRecs(){var m={};
 function recById(id){var s=allRecs()[id];return s?JSON.parse(s):null}
 function shadowInit(){SHADOW=allRecs()}
 function syncChanged(){
-  if(!SY.code)return;if(!SHADOW){shadowInit();return}
+  if(!SY.code||isReader())return;if(!SHADOW){shadowInit();return}
   var now=allRecs(),ch=false,k;
   for(k in now)if(SHADOW[k]!==now[k]){mark(k);ch=true}
   for(k in SHADOW)if(!(k in now)){mark(k);ch=true}
@@ -753,29 +803,35 @@ function ensureFb(){if(fbP)return fbP;
   fbP.catch(function(){SST.err=fbx?'auth':'nofb';fbP=null;updBadge()});
   return fbP}
 function startSync(){if(!SY.code)return;
-  ensureFb().then(function(){SST.err='';SST.ready=true;listen();flush();updBadge()}).catch(function(){setTimeout(startSync,30000)})}
-function stopListen(){if(unsub){try{unsub()}catch(e){}unsub=null}}
-function listen(){stopListen();
-  unsub=fbx.onSnapshot(colOf(SY.code),{includeMetadataChanges:true},function(snap){
+  ensureFb().then(function(){SST.err='';SST.ready=true;listen();flush();migrate();updBadge()}).catch(function(){setTimeout(startSync,30000)})}
+var unsubX=null;
+function stopListen(){if(unsub){try{unsub()}catch(e){}unsub=null}if(unsubX){try{unsubX()}catch(e){}unsubX=null}}
+function onSnap(fromX){return function(snap){
     SST.cache=snap.metadata.fromCache;if(!SST.cache)SST.lastOk=Date.now();
     var ch=false;
     snap.docChanges().forEach(function(c){var id=c.doc.id;if(PEND[id]||c.type==='removed')return;
+      // notes and settings come only from x (old copies in d are skipped)
+      if(!fromX&&colFor(id)==='x'&&(SY.mig||isReader()))return;
       var x=c.doc.data()||{};if(applyRec(id,x))ch=true});
     if(ch){fixDb();lsSet(KEY,JSON.stringify(db));shadowInit();needRender=true}
     updBadge();
-  },function(e){SST.err=String(e&&e.code||e);updBadge();stopListen();setTimeout(function(){if(SST.ready&&!unsub)listen()},20000)});
+  }}
+function onErr(e){SST.err=String(e&&e.code||e);if(permErr(e)&&!isReader())lostWrite();updBadge();stopListen();setTimeout(function(){if(SST.ready&&!unsub)listen()},20000)}
+function listen(){stopListen();
+  unsub=fbx.onSnapshot(colOf(SY.code),{includeMetadataChanges:true},onSnap(false),onErr);
+  if(canWrite())unsubX=fbx.onSnapshot(colOf(SY.code,'x'),{includeMetadataChanges:true},onSnap(true),onErr);
 }
 function flush(){
-  if(!SY.code||!SST.ready||SST.flushing||!pendN())return;
+  if(!canWrite()||!SST.ready||SST.flushing||!pendN())return;
   SST.flushing=true;var b=fbx.writeBatch(fdb),taken=[],n=0,all=allRecs();
   for(var key in PEND){if(n>=400)break;var s=all[key];
-    b.set(fbx.doc(fdb,'p',SY.code,'d',key),s?JSON.parse(s):{deleted:true,at:Date.now()});taken.push([key,PEND[key]]);n++}
+    b.set(fbx.doc(fdb,'p',SY.code,colFor(key),key),s?JSON.parse(s):{deleted:true,at:Date.now()});taken.push([key,PEND[key]]);n++}
   b.commit().then(function(){
     taken.forEach(function(x){if(PEND[x[0]]===x[1])delete PEND[x[0]]});
     savePend();SST.flushing=false;SST.lastOk=Date.now();SST.err='';updBadge();if(pendN())setTimeout(flush,200);
-  },function(e){SST.flushing=false;SST.err=String(e&&e.code||e);updBadge();setTimeout(flush,15000)});
+  },function(e){SST.flushing=false;SST.err=String(e&&e.code||e);if(permErr(e))lostWrite();updBadge();setTimeout(flush,15000)});
 }
-setInterval(function(){if(SY.code&&SST.ready&&pendN()&&!SST.flushing)flush()},20000);
+setInterval(function(){if(canWrite()&&SST.ready&&pendN()&&!SST.flushing)flush()},20000);
 /* redraw when another phone changed something, but never while the user is typing or a window is open */
 setInterval(function(){if(!needRender)return;
   var a=document.activeElement,busy=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
@@ -783,12 +839,16 @@ setInterval(function(){if(!needRender)return;
   needRender=false;render(true)},1500);
 function badgeTxt(){if(!SY.code)return '';var n=pendN();
   if(SST.err==='nofb')return '⚪';
+  if(isReader())return !SST.ready||SST.cache?'👁 🟠':'👁 🟢';
+  if(!SY.reg)return '⚠'+(n?' '+n:'');
   if(!SST.ready||SST.cache)return '🟠'+(n?' '+n:'');return n?'🟠 '+n:'🟢'}
 function updBadge(){var b=$('syncB');if(b)b.textContent=badgeTxt();var x=$('syS');if(x)x.innerHTML=syncStatus()}
 function hm(ts){var d=new Date(ts);return pad(d.getHours())+':'+pad(d.getMinutes())+' '+fmtDate(ds(d))}
 function syncStatus(){var n=pendN();
   if(SST.err==='nofb')return '⚪ تعذر تحميل مكونات المزامنة. تأكد من الإنترنت.';
   if(!SST.ready)return '🟠 جارٍ الاتصال...';
+  if(isReader())return (SST.cache?'🟠 بدون إنترنت. بيتحدث لحاله لما يرجع النت.':'🟢 متصل')+(SST.lastOk?'<br><span class="lbl">آخر اتصال: '+hm(SST.lastOk)+'</span>':'');
+  if(!SY.reg)return '⚠ هالجوال مو مسجّل كجوال تسجيل، فالتغييرات ما بتنرفع.'+(n?'<br>بانتظار الرفع: <b>'+n+'</b>':'');
   return (SST.cache?'🟠 بدون إنترنت. التغييرات تنرفع لحالها لما يرجع النت.':'🟢 متصل')+
     (n?'<br>بانتظار الرفع: <b>'+n+'</b>':'<br>كل التغييرات مرفوعة ✓')+(SST.lastOk?'<br><span class="lbl">آخر اتصال: '+hm(SST.lastOk)+'</span>':'')}
 function netMsg(e){var c=String(e&&e.code||e&&e.message||e);
@@ -801,33 +861,59 @@ function syncCard(){
     '<input type="text" id="syC" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="مثلاً satcon-mataam" style="width:100%;margin:6px 0">'+
     '<div class="lbl" id="syErr" style="color:#b91c1c"></div>'+
     '<button class="btn pri" id="syU" style="width:100%">📤 أول جوال: رفع بيانات هذا الجوال</button>'+
-    '<button class="btn" id="syJ" style="width:100%;margin-top:8px">📥 انضمام: تنزيل بيانات المشروع</button>'+
-    '<div class="lbl" style="margin-top:6px">النت مطلوب وقت الاتصال بس. بعدها البرنامج يشتغل بدون نت ويزامن لما يرجع.</div></div>';
-  return '<div class="card"><h4>☁ المزامنة</h4><div class="lbl">رمز المشروع: <b dir="ltr">'+esc(SY.code)+'</b></div><div id="syS" style="margin:6px 0">'+syncStatus()+'</div>'+
+    '<button class="btn" id="syJ" style="width:100%;margin-top:8px">📥 انضمام كجوال تسجيل</button>'+
+    '<button class="btn" id="syR" style="width:100%;margin-top:8px">👁 انضمام كجوال قراءة فقط (جوال المطعم)</button>'+
+    '<div class="lbl" style="margin-top:6px">جوال التسجيل بدو كلمة سر الإدارة مرة وحدة وقت الانضمام. جوال القراءة بيشوف الطلبيات ويطبع، بس ما بيكتب ولا بيشوف الملاحظات، والسيرفر نفسه بيمنعه.</div>'+
+    '<div class="lbl">النت مطلوب وقت الاتصال بس. بعدها البرنامج يشتغل بدون نت ويزامن لما يرجع.</div></div>';
+  if(isReader())return '<div class="card"><h4>👁 جوال قراءة فقط</h4><div id="syS" style="margin:6px 0">'+syncStatus()+'</div>'+
+    '<div class="row"><button class="btn" id="syNow">🔄 تحديث</button></div><button class="btn" id="syW" style="width:100%;margin-top:8px">✏️ تحويل لجوال تسجيل (بدو كلمة سر الإدارة)</button></div>';
+  return '<div class="card"><h4>☁ المزامنة</h4><div class="lbl">رمز المشروع: <b dir="ltr">'+esc(SY.code)+'</b> · ✏️ جوال تسجيل</div><div id="syS" style="margin:6px 0">'+syncStatus()+'</div>'+
+    (SY.reg?'':'<button class="btn pri" id="regBtn" style="width:100%;margin-bottom:8px">تسجيل الجوال</button>')+
     '<div class="row"><button class="btn" id="syNow">🔄 مزامنة الآن</button><button class="btn danger" id="syOut">فصل الجوال</button></div></div>';
 }
 function syCode(){var v=clean($('syC').value).toLowerCase(),e=$('syErr');
   if(!/^[a-z0-9_-]{6,40}$/.test(v)){e.textContent='الرمز لازم يكون 6 أحرف إنكليزية أو أرقام على الأقل (مسموح الشرطة -)، بدون فراغات.';return null}
   e.textContent='';return v}
 function syUpload(){var v=syCode();if(!v)return;
-  toast('جارٍ الاتصال...');
-  withNet(ensureFb().then(function(){return fbx.getDocsFromServer(fbx.query(colOf(v),fbx.limit(1)))})).then(function(q){
-    if(!q.empty){toast('هذا الرمز عليه بيانات. استعمل «انضمام» أو اختار رمز جديد');return}
-    PEND={};var all=allRecs();for(var k in all)mark(k);savePend();
-    SY.code=v;saveSY();SST.ready=true;shadowInit();listen();flush();render(true);
-    toast('تم الاتصال. جارٍ رفع '+pendN()+' عنصر، خلي البرنامج مفتوح لحد ما يصير 🟢');
-  }).catch(function(e){toast(netMsg(e))})}
-function syJoin(){var v=syCode();if(!v)return;
+  if(!db.settings.adminPw){toast('حط كلمة سر الإدارة أول (تحت بالإعدادات)');return}
+  requireAdmin(true,function(pw){
+    if(pwHash(pw)!==db.settings.adminPw){toast('اكتب كلمة سر الإدارة، مو الرئيسية');return}
+    toast('جارٍ الاتصال...');
+    withNet(ensureFb().then(function(){return fbx.getDocsFromServer(fbx.query(colOf(v),fbx.limit(1)))})).then(function(q){
+      if(!q.empty){toast('هذا الرمز عليه بيانات. استعمل «انضمام» أو اختار رمز جديد');return}
+      return register(v,pw).then(function(){
+        PEND={};var all=allRecs();for(var k in all)mark(k);savePend();
+        SY={code:v,role:'w',reg:true,mig:1};saveSY();SST.ready=true;shadowInit();listen();flush();render(true);
+        toast('تم الاتصال. جارٍ رفع '+pendN()+' عنصر، خلي البرنامج مفتوح لحد ما يصير 🟢');
+      });
+    }).catch(function(e){toast(netMsg(e))})})}
+/* download a project into this phone: everything for a recording phone, no notes for a read-only one */
+function pull(v,reader){
+  var qs=[fbx.getDocsFromServer(colOf(v))];if(!reader)qs.push(fbx.getDocsFromServer(colOf(v,'x')));
+  return withNet(Promise.all(qs)).then(function(r){
+    lsSet(KEY_PREV,JSON.stringify(db));db=freshDb();
+    r[0].docs.forEach(function(d){var x=d.data()||{};if(!x.deleted&&colFor(d.id)==='d')applyRec(d.id,x)});
+    if(r[1])r[1].docs.forEach(function(d){var x=d.data()||{};if(!x.deleted)applyRec(d.id,x)});
+    fixDb();lsSet(KEY,JSON.stringify(db));PEND={};savePend()})}
+function syJoin(reader){var v=syCode();if(!v)return;
   var local=Object.keys(db.days).length+Object.keys(db.notes).length;
   (local?confirmBox('رح تنزل بيانات المشروع، والطلبيات اللي على هالجوال رح تنستبدل. إذا عليه شي مو موجود على السيرفر، احفظ نسخة احتياطية أول.','متابعة وتنزيل',true):Promise.resolve(true)).then(function(ok){
-    if(!ok)return;toast('جارٍ تنزيل البيانات...');
-    withNet(ensureFb().then(function(){return fbx.getDocsFromServer(colOf(v))})).then(function(q){
-      if(q.empty){toast('ما في بيانات بهذا الرمز. إذا هذا أول جوال استعمل «رفع»');return}
-      lsSet(KEY_PREV,JSON.stringify(db));
-      db=freshDb();q.docs.forEach(function(d){var x=d.data()||{};if(!x.deleted)applyRec(d.id,x)});fixDb();lsSet(KEY,JSON.stringify(db));
-      PEND={};savePend();SY.code=v;saveSY();SST.ready=true;shadowInit();listen();render(true);
-      toast('تم الاتصال: نزلت '+Object.keys(db.days).length+' يوم و'+contractors(false).concat(contractors(true)).length+' مقاول');
-    }).catch(function(e){toast(netMsg(e))})})}
+    if(!ok)return;
+    function go(pw){toast('جارٍ الاتصال...');
+      withNet(ensureFb().then(function(){return fbx.getDocsFromServer(fbx.query(colOf(v),fbx.limit(1)))})).then(function(q){
+        if(q.empty){toast('ما في بيانات بهذا الرمز. تأكد من الرمز');return}
+        return (reader?Promise.resolve():register(v,pw).catch(function(e){throw permErr(e)?new Error('badpw'):e})).then(function(){return pull(v,reader)}).then(function(){
+          SY=reader?{code:v,role:'r'}:{code:v,role:'w',reg:true,mig:1};saveSY();SST.ready=true;shadowInit();listen();ui.tab='day';render();
+          toast(reader?'تم: هالجوال للقراءة فقط':'تم الاتصال: نزلت '+Object.keys(db.days).length+' يوم');
+        });
+      }).catch(function(e){toast(e&&e.message==='badpw'?'كلمة سر الإدارة غلط':netMsg(e))})}
+    if(reader)go();else requireAdmin(true,go,true);
+  })}
+/* the restaurant phone becomes a recording phone */
+function syToWriter(){requireAdmin(true,function(pw){toast('جارٍ التسجيل...');
+  ensureFb().then(function(){return register(SY.code,pw)}).then(function(){return pull(SY.code,false)}).then(function(){
+    SY={code:SY.code,role:'w',reg:true,mig:1};saveSY();shadowInit();listen();render(true);toast('صار جوال تسجيل ✓')})
+  .catch(function(e){toast(permErr(e)?'كلمة سر الإدارة غلط':netMsg(e))})},true)}
 function syOut(){var n=pendN();
   confirmBox('فصل هذا الجوال؟ البيانات تضل عليه بس ما رح تتزامن بعد.'+(n?' انتبه: '+n+' تغيير ما انرفع ورح يضيع من السيرفر.':''),'فصل',true).then(function(ok){
     if(!ok)return;stopListen();SY={};saveSY();PEND={};savePend();SST.ready=false;render(true)})}
@@ -835,7 +921,7 @@ function syOut(){var n=pendN();
 function parsePM(s){var a=s.split(':');return {pid:Number(a[0]),meal:Number(a[1])}}
 document.addEventListener('click',function(ev){
   var t=ev.target;
-  var el=t.closest?t.closest('[data-tab],[data-inc],[data-dec],[data-pren],[data-pdel],[data-pshow],[data-rq],[data-goday],[data-note],#ntsave,#ntdel,#dprev,#dnext,#dtoday,#send,#copyprev,#padd,#rnsave,#rncancel,#rview,#rpdf,#rprint,#vclose,#vzoom,#vprint,#vpdf,#applyupd,#chkupd,#bk,#rs,#wipe,#syU,#syJ,#syNow,#syOut,#syncB'):null;
+  var el=t.closest?t.closest('[data-tab],[data-inc],[data-dec],[data-pren],[data-pdel],[data-pshow],[data-rq],[data-goday],[data-note],#ntsave,#ntdel,#dprev,#dnext,#dtoday,#send,#copyprev,#padd,#rnsave,#rncancel,#rview,#rpdf,#rprint,#vclose,#vzoom,#vprint,#vpdf,#applyupd,#chkupd,#bk,#rs,#wipe,#syU,#syJ,#syR,#syW,#regBtn,#syNow,#syOut,#syncB'):null;
   if(!el)return;
   var x;
   if(el.dataset.tab){setTab(el.dataset.tab);return}
@@ -899,7 +985,10 @@ document.addEventListener('click',function(ev){
     case 'chkupd':checkUpdate(true);break;
     case 'bk':doBackup();break;
     case 'syU':syUpload();break;
-    case 'syJ':syJoin();break;
+    case 'syJ':syJoin(false);break;
+    case 'syR':syJoin(true);break;
+    case 'syW':syToWriter();break;
+    case 'regBtn':askRegister();break;
     case 'syNow':if(!SST.ready)startSync();else{flush();listen()}updBadge();break;
     case 'syOut':syOut();break;
     case 'syncB':setTab('set');break;
