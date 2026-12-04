@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#c2410c">
-<meta name="app-version" content="2">
+<meta name="app-version" content="3">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <title>طلبية المطعم</title>
@@ -199,7 +199,9 @@ function fixDb(){
   db.seq=db.parties.reduce(function(m,p){return Math.max(m,p.id)},Math.max(db.seq||0,2));
 }
 function load(){try{var s=localStorage.getItem(KEY);if(s){db=JSON.parse(s);fixDb()}}catch(e){db=freshDb()}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(db));return true}catch(e){toast('تعذر حفظ البيانات: الذاكرة ممتلئة');return false}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){toast('تعذر حفظ البيانات: الذاكرة ممتلئة');return false}syncChanged();return true}
+/* ids that never clash between phones adding contractors at the same time */
+function newId(){var n=Date.now()*10+Math.floor(Math.random()*10);while(party(n))n++;if(n>db.seq)db.seq=n;return n}
 
 function party(id){return db.parties.find(function(p){return p.id===id})}
 function staff(){return db.parties.filter(function(p){return p.kind==='staff'})}
@@ -223,13 +225,13 @@ function lastDayBefore(d){var ks=Object.keys(db.days).filter(function(k){return 
 function setTab(t){ui.tab=t;render()}
 function render(keepScroll){
   Array.prototype.forEach.call(document.querySelectorAll('#nav button'),function(b){b.classList.toggle('on',b.dataset.tab===ui.tab)});
-  $('hd').textContent={day:'طلبية المطعم',rpt:'التقارير',par:'المقاولين',set:'الإعدادات'}[ui.tab];
+  $('hd').innerHTML=esc({day:'طلبية المطعم',rpt:'التقارير',par:'المقاولين',set:'الإعدادات'}[ui.tab])+' <span id="syncB" style="font-size:14px;cursor:pointer">'+badgeTxt()+'</span>';
   ({day:renderDay,rpt:renderReports,par:renderParties,set:renderSettings})[ui.tab]();
   if(!keepScroll)window.scrollTo(0,0);
 }
 
 function backupWarn(){
-  if(!Object.keys(db.days).length)return '';
+  if(SY.code||!Object.keys(db.days).length)return '';
   var last=lsGet(KEY_BK);
   var days=last?Math.floor((new Date(todayStr())-new Date(last))/86400000):999;
   if(days<7)return '';
@@ -287,10 +289,10 @@ function renderParties(){
 
 function renderSettings(){
   var last=lsGet(KEY_BK),pu=pendingUpdate();
-  var h=updateBanner();
-  h+='<div class="card"><h4>النسخة الاحتياطية</h4><div class="lbl">البيانات محفوظة على هذا الجوال فقط. احفظ نسخة كل فترة وابعتها لحالك على الواتساب، حتى إذا ضاع الجوال أو انمسح البرنامج ترجّعها.</div><div class="lbl">آخر نسخة: '+(last?fmtDate(last):'لا يوجد')+'</div><div class="row"><button class="btn pri" id="bk">حفظ نسخة</button><button class="btn" id="rs">استرجاع نسخة</button></div></div>';
+  var h=updateBanner()+syncCard();
+  h+='<div class="card"><h4>النسخة الاحتياطية</h4><div class="lbl">'+(SY.code?'البيانات محفوظة على السيرفر وعلى الجوال. النسخة الاحتياطية زيادة أمان.':'البيانات محفوظة على هذا الجوال فقط.')+' </div><div class="lbl">احفظ نسخة كل فترة وابعتها لحالك على الواتساب، حتى إذا ضاع الجوال أو انمسح البرنامج ترجّعها.</div><div class="lbl">آخر نسخة: '+(last?fmtDate(last):'لا يوجد')+'</div><div class="row"><button class="btn pri" id="bk">حفظ نسخة</button><button class="btn" id="rs">استرجاع نسخة</button></div></div>';
   h+='<div class="card"><h4>إصدار البرنامج: '+APP_VERSION+'</h4>'+(isNative()?'<div class="lbl">يتحقق البرنامج من التحديثات تلقائياً عند فتحه (إذا في إنترنت)، وتصلك بدون تنزيل ملف جديد.</div>'+(pu?'':'<button class="btn" id="chkupd" style="width:100%">التحقق من التحديث</button>'):'<div class="lbl">التحديثات التلقائية متوفرة في تطبيق الأندرويد.</div>')+'</div>';
-  h+='<div class="card"><h4>حذف كل البيانات</h4><div class="lbl">يحذف كل الطلبيات والملاحظات من هذا الجوال. المقاولين بيضلوا.</div><button class="btn danger" id="wipe" style="width:100%">حذف كل الطلبيات</button></div>';
+  h+='<div class="card"><h4>حذف كل البيانات</h4><div class="lbl">'+(SY.code?'يحذف كل الطلبيات والملاحظات من <b>كل الجوالات المتصلة</b>. المقاولين بيضلوا.':'يحذف كل الطلبيات والملاحظات من هذا الجوال. المقاولين بيضلوا.')+'</div><button class="btn danger" id="wipe" style="width:100%">حذف كل الطلبيات</button></div>';
   $('app').innerHTML=h;
 }
 
@@ -393,6 +395,7 @@ async function sendOrder(){
   try{
     if(isNative()){await plug('Share').share({text:text,dialogTitle:'إرسال الطلبية'});return}
     if(navigator.share){await navigator.share({text:text});return}
+    if(window.AndroidBridge){location.href='https://wa.me/?text='+encodeURIComponent(text);return}
     await navigator.clipboard.writeText(text);toast('تم نسخ الطلبية، الصقها بالواتساب');
   }catch(e){
     var m=String(e&&e.message||e);
@@ -495,6 +498,7 @@ function blobToBase64(blob){return new Promise(function(res,rej){var r=new FileR
 function download(blob,name){var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500)}
 async function shareFile(blob,name,title){
   try{
+    if(!isNative()&&window.AndroidBridge&&window.AndroidBridge.shareFile){window.AndroidBridge.shareFile(await blobToBase64(blob),name,blob.type||'application/octet-stream');return true}
     if(isNative()){
       var w=await plug('Filesystem').writeFile({path:name,data:await blobToBase64(blob),directory:'CACHE'});
       await plug('Share').share({title:title,dialogTitle:title,files:[w.uri]});
@@ -526,6 +530,7 @@ function closeViewer(){if(viewerOpen)history.back()}
 async function printAny(rep){
   if(!isNative()){
     $('printArea').innerHTML=rep.html;
+    if(window.AndroidBridge&&window.AndroidBridge.print){window.AndroidBridge.print(rep.title);setTimeout(function(){$('printArea').innerHTML=''},60000);return}
     window.onafterprint=function(){$('printArea').innerHTML='';window.onafterprint=null};
     window.print();return;
   }
@@ -583,10 +588,152 @@ function doRestore(file){
 }
 
 /* ---------- events ---------- */
+/* ---------- sync between phones (Firebase), like the stock and attendance apps: no email ----------
+   Each phone signs in anonymously by itself. Phones that use the same PROJECT CODE share the data in
+   p/{code}/d, one small document per item, so two phones can record at the same time:
+     "p<id>"          a party (contractor or staff section): {name,kind,hidden}
+     "c<date>_<pid>"  one party's meals on one day: {v:[lunch,dinner]}
+     "n<date>_<pid>"  one party's note on one day: {t}
+   Each phone keeps its own copy and works without internet. Every local change waits in PEND until the
+   server confirms it, so nothing is lost if the app closes offline, and changes from the server never
+   overwrite an item that still has an unsent local change. */
+var FB_CFG={apiKey:"AIzaSyC4tCgBT-Agk8G50j2Sb_F3OiwuoPVSgMc",authDomain:"satcon-restaurant.firebaseapp.com",projectId:"satcon-restaurant",
+  storageBucket:"satcon-restaurant.firebasestorage.app",messagingSenderId:"1095791424992",appId:"1:1095791424992:web:dbc53b2bb687c388442785"};
+/* the Firebase library: bundled in new APKs, otherwise taken from the site (older APKs and the web version) */
+var FB_SRC=['fb.js','https://ghassan-sabei.github.io/satcon-report/stock/fb.js'];
+var SY_KEY='rml_sync',PEND_KEY='rml_pend';
+var SY=(function(){try{return JSON.parse(lsGet(SY_KEY))||{}}catch(e){return {}}})();
+var PEND=(function(){try{return JSON.parse(lsGet(PEND_KEY))||{}}catch(e){return {}}})();
+var SST={ready:false,cache:true,err:'',lastOk:0,flushing:false};
+var fbx=null,fauth=null,fdb=null,fbP=null,unsub=null,SHADOW=null,needRender=false;
+function saveSY(){lsSet(SY_KEY,JSON.stringify(SY))}
+function savePend(){lsSet(PEND_KEY,JSON.stringify(PEND))}
+function pendN(){return Object.keys(PEND).length}
+function mark(k){PEND[k]=Date.now()+Math.random()}
+function colOf(code){return fbx.collection(fdb,'p',code,'d')}
+function allRecs(){var m={};
+  db.parties.forEach(function(p){var o={name:p.name,kind:p.kind};if(p.hidden)o.hidden=true;m['p'+p.id]=JSON.stringify(o)});
+  Object.keys(db.days).forEach(function(d){var r=db.days[d];Object.keys(r).forEach(function(pid){m['c'+d+'_'+pid]=JSON.stringify({v:[r[pid][0]||0,r[pid][1]||0]})})});
+  Object.keys(db.notes).forEach(function(d){var r=db.notes[d];Object.keys(r).forEach(function(pid){m['n'+d+'_'+pid]=JSON.stringify({t:r[pid]})})});
+  return m}
+function recById(id){var s=allRecs()[id];return s?JSON.parse(s):null}
+function shadowInit(){SHADOW=allRecs()}
+function syncChanged(){
+  if(!SY.code)return;if(!SHADOW){shadowInit();return}
+  var now=allRecs(),ch=false,k;
+  for(k in now)if(SHADOW[k]!==now[k]){mark(k);ch=true}
+  for(k in SHADOW)if(!(k in now)){mark(k);ch=true}
+  SHADOW=now;if(ch){savePend();updBadge();setTimeout(flush,300)}
+}
+/* apply one item from the server to the local data; true if something changed */
+function applyRec(id,x){var k=id.charAt(0),r,d,pid;
+  if(k==='p'){pid=Number(id.slice(1));var i=db.parties.findIndex(function(p){return p.id===pid});
+    if(x.deleted){if(i<0||pid<=2)return false;db.parties.splice(i,1);return true}
+    var np={id:pid,name:String(x.name||''),kind:x.kind==='staff'?'staff':'con'};if(x.hidden)np.hidden=true;
+    if(i<0){db.parties.push(np);if(pid>db.seq)db.seq=pid;return true}
+    if(JSON.stringify(db.parties[i])===JSON.stringify(np))return false;db.parties[i]=np;return true}
+  if(k!=='c'&&k!=='n')return false;
+  d=id.slice(1,11);pid=id.slice(12);var box=k==='c'?db.days:db.notes;
+  if(x.deleted){if(!box[d]||!(pid in box[d]))return false;delete box[d][pid];if(!Object.keys(box[d]).length)delete box[d];return true}
+  var val=k==='c'?[Number(x.v&&x.v[0])||0,Number(x.v&&x.v[1])||0]:String(x.t||'');
+  r=box[d]||(box[d]={});if(JSON.stringify(r[pid])===JSON.stringify(val))return false;r[pid]=val;return true}
+function loadScript(i){return new Promise(function(res,rej){
+  (function next(n){if(n>=FB_SRC.length)return rej(new Error('nofb'));
+    var s=document.createElement('script');s.src=FB_SRC[n];s.onload=function(){window.FB?res():next(n+1)};s.onerror=function(){s.remove();next(n+1)};document.head.appendChild(s)})(0)})}
+function withNet(p){return Promise.race([p,new Promise(function(r,j){setTimeout(function(){j(new Error('timeout'))},25000)})])}
+function authUser(){return new Promise(function(res){var done=false,un=fbx.onAuthStateChanged(fauth,function(u){if(done)return;done=true;res(u);setTimeout(function(){try{un()}catch(e){}},0)})})}
+function ensureFb(){if(fbP)return fbP;
+  fbP=(window.FB?Promise.resolve():loadScript()).then(function(){fbx=window.FB;
+    var a=fbx.initializeApp(FB_CFG,'rml');
+    try{fauth=fbx.initializeAuth(a,{persistence:[fbx.indexedDBLocalPersistence,fbx.browserLocalPersistence]})}catch(e){fauth=fbx.initializeAuth(a,{persistence:fbx.inMemoryPersistence})}
+    try{fdb=fbx.initializeFirestore(a,{localCache:fbx.persistentLocalCache({tabManager:fbx.persistentMultipleTabManager()})})}catch(e){fdb=fbx.initializeFirestore(a,{localCache:fbx.memoryLocalCache()})}
+    return authUser()}).then(function(u){return u||fbx.signInAnonymously(fauth)});
+  fbP.catch(function(){SST.err=fbx?'auth':'nofb';fbP=null;updBadge()});
+  return fbP}
+function startSync(){if(!SY.code)return;
+  ensureFb().then(function(){SST.err='';SST.ready=true;listen();flush();updBadge()}).catch(function(){setTimeout(startSync,30000)})}
+function stopListen(){if(unsub){try{unsub()}catch(e){}unsub=null}}
+function listen(){stopListen();
+  unsub=fbx.onSnapshot(colOf(SY.code),{includeMetadataChanges:true},function(snap){
+    SST.cache=snap.metadata.fromCache;if(!SST.cache)SST.lastOk=Date.now();
+    var ch=false;
+    snap.docChanges().forEach(function(c){var id=c.doc.id;if(PEND[id]||c.type==='removed')return;
+      var x=c.doc.data()||{};if(applyRec(id,x))ch=true});
+    if(ch){fixDb();lsSet(KEY,JSON.stringify(db));shadowInit();needRender=true}
+    updBadge();
+  },function(e){SST.err=String(e&&e.code||e);updBadge();stopListen();setTimeout(function(){if(SST.ready&&!unsub)listen()},20000)});
+}
+function flush(){
+  if(!SY.code||!SST.ready||SST.flushing||!pendN())return;
+  SST.flushing=true;var b=fbx.writeBatch(fdb),taken=[],n=0,all=allRecs();
+  for(var key in PEND){if(n>=400)break;var s=all[key];
+    b.set(fbx.doc(fdb,'p',SY.code,'d',key),s?JSON.parse(s):{deleted:true,at:Date.now()});taken.push([key,PEND[key]]);n++}
+  b.commit().then(function(){
+    taken.forEach(function(x){if(PEND[x[0]]===x[1])delete PEND[x[0]]});
+    savePend();SST.flushing=false;SST.lastOk=Date.now();SST.err='';updBadge();if(pendN())setTimeout(flush,200);
+  },function(e){SST.flushing=false;SST.err=String(e&&e.code||e);updBadge();setTimeout(flush,15000)});
+}
+setInterval(function(){if(SY.code&&SST.ready&&pendN()&&!SST.flushing)flush()},20000);
+/* redraw when another phone changed something, but never while the user is typing or a window is open */
+setInterval(function(){if(!needRender)return;
+  var a=document.activeElement,busy=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+  if(sheetOpen||viewerOpen||busy||!$('cf').classList.contains('hidden'))return;
+  needRender=false;render(true)},1500);
+function badgeTxt(){if(!SY.code)return '';var n=pendN();
+  if(SST.err==='nofb')return '⚪';
+  if(!SST.ready||SST.cache)return '🟠'+(n?' '+n:'');return n?'🟠 '+n:'🟢'}
+function updBadge(){var b=$('syncB');if(b)b.textContent=badgeTxt();var x=$('syS');if(x)x.innerHTML=syncStatus()}
+function hm(ts){var d=new Date(ts);return pad(d.getHours())+':'+pad(d.getMinutes())+' '+fmtDate(ds(d))}
+function syncStatus(){var n=pendN();
+  if(SST.err==='nofb')return '⚪ تعذر تحميل مكونات المزامنة. تأكد من الإنترنت.';
+  if(!SST.ready)return '🟠 جارٍ الاتصال...';
+  return (SST.cache?'🟠 بدون إنترنت. التغييرات تنرفع لحالها لما يرجع النت.':'🟢 متصل')+
+    (n?'<br>بانتظار الرفع: <b>'+n+'</b>':'<br>كل التغييرات مرفوعة ✓')+(SST.lastOk?'<br><span class="lbl">آخر اتصال: '+hm(SST.lastOk)+'</span>':'')}
+function netMsg(e){var c=String(e&&e.code||e&&e.message||e);
+  if(/nofb/.test(c))return 'تعذر تحميل مكونات المزامنة. تأكد من الإنترنت وحاول مرة ثانية.';
+  if(/admin-restricted|operation-not-allowed/.test(c))return 'الدخول المجهول (Anonymous) مو مفعّل على السيرفر.';
+  if(/permission/.test(c))return 'السيرفر رفض الطلب. تأكد من قواعد Firestore (Rules).';
+  return 'ما في إنترنت أو الاتصال ضعيف. حاول مرة ثانية.'}
+function syncCard(){
+  if(!SY.code)return '<div class="card"><h4>☁ المزامنة بين الجوالات</h4><div class="lbl">كل جوال يستعمل نفس <b>رمز المشروع</b> يشوف نفس الطلبيات، ويقدر يسجل بنفس الوقت. ما يحتاج إيميل ولا كلمة سر.</div>'+
+    '<input type="text" id="syC" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="مثلاً satcon-mataam" style="width:100%;margin:6px 0">'+
+    '<div class="lbl" id="syErr" style="color:#b91c1c"></div>'+
+    '<button class="btn pri" id="syU" style="width:100%">📤 أول جوال: رفع بيانات هذا الجوال</button>'+
+    '<button class="btn" id="syJ" style="width:100%;margin-top:8px">📥 انضمام: تنزيل بيانات المشروع</button>'+
+    '<div class="lbl" style="margin-top:6px">النت مطلوب وقت الاتصال بس. بعدها البرنامج يشتغل بدون نت ويزامن لما يرجع.</div></div>';
+  return '<div class="card"><h4>☁ المزامنة</h4><div class="lbl">رمز المشروع: <b dir="ltr">'+esc(SY.code)+'</b></div><div id="syS" style="margin:6px 0">'+syncStatus()+'</div>'+
+    '<div class="row"><button class="btn" id="syNow">🔄 مزامنة الآن</button><button class="btn danger" id="syOut">فصل الجوال</button></div></div>';
+}
+function syCode(){var v=clean($('syC').value).toLowerCase(),e=$('syErr');
+  if(!/^[a-z0-9_-]{6,40}$/.test(v)){e.textContent='الرمز لازم يكون 6 أحرف إنكليزية أو أرقام على الأقل (مسموح الشرطة -)، بدون فراغات.';return null}
+  e.textContent='';return v}
+function syUpload(){var v=syCode();if(!v)return;
+  toast('جارٍ الاتصال...');
+  withNet(ensureFb().then(function(){return fbx.getDocsFromServer(fbx.query(colOf(v),fbx.limit(1)))})).then(function(q){
+    if(!q.empty){toast('هذا الرمز عليه بيانات. استعمل «انضمام» أو اختار رمز جديد');return}
+    PEND={};var all=allRecs();for(var k in all)mark(k);savePend();
+    SY.code=v;saveSY();SST.ready=true;shadowInit();listen();flush();render(true);
+    toast('تم الاتصال. جارٍ رفع '+pendN()+' عنصر، خلي البرنامج مفتوح لحد ما يصير 🟢');
+  }).catch(function(e){toast(netMsg(e))})}
+function syJoin(){var v=syCode();if(!v)return;
+  var local=Object.keys(db.days).length+Object.keys(db.notes).length;
+  (local?confirmBox('رح تنزل بيانات المشروع، والطلبيات اللي على هالجوال رح تنستبدل. إذا عليه شي مو موجود على السيرفر، احفظ نسخة احتياطية أول.','متابعة وتنزيل',true):Promise.resolve(true)).then(function(ok){
+    if(!ok)return;toast('جارٍ تنزيل البيانات...');
+    withNet(ensureFb().then(function(){return fbx.getDocsFromServer(colOf(v))})).then(function(q){
+      if(q.empty){toast('ما في بيانات بهذا الرمز. إذا هذا أول جوال استعمل «رفع»');return}
+      lsSet(KEY_PREV,JSON.stringify(db));
+      db=freshDb();q.docs.forEach(function(d){var x=d.data()||{};if(!x.deleted)applyRec(d.id,x)});fixDb();lsSet(KEY,JSON.stringify(db));
+      PEND={};savePend();SY.code=v;saveSY();SST.ready=true;shadowInit();listen();render(true);
+      toast('تم الاتصال: نزلت '+Object.keys(db.days).length+' يوم و'+contractors(false).concat(contractors(true)).length+' مقاول');
+    }).catch(function(e){toast(netMsg(e))})})}
+function syOut(){var n=pendN();
+  confirmBox('فصل هذا الجوال؟ البيانات تضل عليه بس ما رح تتزامن بعد.'+(n?' انتبه: '+n+' تغيير ما انرفع ورح يضيع من السيرفر.':''),'فصل',true).then(function(ok){
+    if(!ok)return;stopListen();SY={};saveSY();PEND={};savePend();SST.ready=false;render(true)})}
+
 function parsePM(s){var a=s.split(':');return {pid:Number(a[0]),meal:Number(a[1])}}
 document.addEventListener('click',function(ev){
   var t=ev.target;
-  var el=t.closest?t.closest('[data-tab],[data-inc],[data-dec],[data-pren],[data-pdel],[data-pshow],[data-rq],[data-goday],[data-note],#ntsave,#ntdel,#dprev,#dnext,#dtoday,#send,#copyprev,#padd,#rnsave,#rncancel,#rview,#rpdf,#rprint,#vclose,#vzoom,#vprint,#vpdf,#applyupd,#chkupd,#bk,#rs,#wipe'):null;
+  var el=t.closest?t.closest('[data-tab],[data-inc],[data-dec],[data-pren],[data-pdel],[data-pshow],[data-rq],[data-goday],[data-note],#ntsave,#ntdel,#dprev,#dnext,#dtoday,#send,#copyprev,#padd,#rnsave,#rncancel,#rview,#rpdf,#rprint,#vclose,#vzoom,#vprint,#vpdf,#applyupd,#chkupd,#bk,#rs,#wipe,#syU,#syJ,#syNow,#syOut,#syncB'):null;
   if(!el)return;
   var x;
   if(el.dataset.tab){setTab(el.dataset.tab);return}
@@ -626,7 +773,7 @@ document.addEventListener('click',function(ev){
     case 'padd':
       var nm=clean($('p_new').value);if(!nm)return toast('اكتب اسم المقاول');
       if(nameTaken(nm))return toast('هذا الاسم موجود');
-      db.parties.push({id:++db.seq,name:nm,kind:'con'});
+      db.parties.push({id:newId(),name:nm,kind:'con'});
       if(save()){renderParties();toast('تمت الإضافة')}break;
     case 'rnsave':
       var pid=Number(el.dataset.pid),nn=clean($('rn').value),pp=party(pid);
@@ -649,9 +796,14 @@ document.addEventListener('click',function(ev){
     case 'applyupd':location.reload();break;
     case 'chkupd':checkUpdate(true);break;
     case 'bk':doBackup();break;
+    case 'syU':syUpload();break;
+    case 'syJ':syJoin();break;
+    case 'syNow':if(!SST.ready)startSync();else{flush();listen()}updBadge();break;
+    case 'syOut':syOut();break;
+    case 'syncB':setTab('set');break;
     case 'rs':$('restoreFile').click();break;
     case 'wipe':
-      confirmBox('سيتم حذف كل الطلبيات نهائياً من هذا الجوال. هل أخذت نسخة احتياطية؟','متابعة',true).then(function(ok){
+      confirmBox('سيتم حذف كل الطلبيات نهائياً من '+(SY.code?'كل الجوالات المتصلة':'هذا الجوال')+'. هل أخذت نسخة احتياطية؟','متابعة',true).then(function(ok){
         if(!ok)return;
         return confirmBox('تأكيد أخير: حذف كل الطلبيات؟','نعم، احذف',true).then(function(ok2){
           if(!ok2)return;
@@ -683,7 +835,9 @@ if('serviceWorker' in navigator&&!isNative()&&/^https?:$/.test(location.protocol
 
 var openedOn=todayStr();
 load();
+if(SY.code)shadowInit();
 render();
+startSync();
 lsSet(KEY_BOOT,'ok');
 if(isNative()){
   setTimeout(function(){checkUpdate(false)},3000);
@@ -696,7 +850,7 @@ if(isNative()){
     if(Date.now()-last>3600000)checkUpdate(false);
   });
 }
-window.__rml={db:function(){return db},ui:ui,buildReport:buildReport,reportData:reportData,orderText:orderText,makePDF:makePDF};
+window.__rml={db:function(){return db},ui:ui,sync:{allRecs:allRecs,applyRec:applyRec,pend:function(){return PEND}},buildReport:buildReport,reportData:reportData,orderText:orderText,makePDF:makePDF};
 })();
 </script>
 </body>
