@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
-<meta name="app-version" content="6">
+<meta name="app-version" content="7">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <title>فاتورة المطعم</title>
@@ -104,7 +104,7 @@ nav button.on{color:var(--pri);font-weight:700}
 <header id="hd">فاتورة المطعم<span id="syncB"></span></header>
 <main id="app"></main>
 <nav id="nav">
-  <button data-tab="new"><i>🧾</i>فاتورة جديدة</button>
+  <button data-tab="new"><i>🧾</i>الفترة الحالية</button>
   <button data-tab="list"><i>📚</i>الفواتير</button>
   <button data-tab="price"><i>💰</i>الأسعار</button>
   <button data-tab="set"><i>⚙️</i>الإعدادات</button>
@@ -141,7 +141,7 @@ var STAFF_IDS={1:1,2:1};
 var S=freshS();                 // local copy of everything (also kept in localStorage for a quick, offline start)
 var ui={tab:'new',from:'',to:'',sel:0};
 var sheetOpen=false,viewerOpen=false,viewRep=null,zoomed=false,rcache={};
-function freshS(){return {parties:{},counts:{},adminPw:'',price:{list:[],rest:'',to:''},inv:{}}}
+function freshS(){return {parties:{},counts:{},adminPw:'',price:{list:[],rest:'',to:''},inv:{},lock:{}}}
 
 /* ---------- helpers ---------- */
 function $(id){return document.getElementById(id)}
@@ -310,7 +310,8 @@ function syncStatus(){
 
 /* ---------- prices ---------- */
 function priceList(){return S.price.list.slice().sort(function(a,b){return a.from<b.from?-1:a.from>b.from?1:0})}
-function priceOn(d){var p=null;priceList().forEach(function(e){if(e.from<=d)p=e});return p}
+function priceOn(d){return priceOnL(S.price.list,d)}
+function priceOnL(list,d){var p=null;list.slice().sort(function(a,b){return a.from<b.from?-1:a.from>b.from?1:0}).forEach(function(e){if(e.from<=d)p=e});return p}
 function curPrice(){return priceOn(todayStr())}
 function hasPrice(){return S.price.list.length>0}
 function restName(){return S.price.rest||'Aseel Restaurant'}
@@ -320,11 +321,11 @@ function toName(){return S.price.to||'SATCON Company'}
 function pname(pid){var p=S.parties[pid];return p?p.name:(pid==='1'?'موظفين التشطيب':pid==='2'?'موظفين الحفر':'جهة '+pid)}
 function porder(a,b){var sa=STAFF_IDS[a]?0:1,sb=STAFF_IDS[b]?0:1;if(sa!==sb)return sa-sb;if(sa===0)return Number(a)-Number(b);return pname(a).localeCompare(pname(b),'ar')}
 /* everything an invoice needs for a period, priced day by day */
-function calc(from,to){
+function calc(from,to,plist){
   var days=Object.keys(S.counts).filter(function(d){return d>=from&&d<=to}).sort();
   var per={},byDay=[],segs=[],tot={l:0,d:0,la:0,da:0,t:0},seg=null;
   days.forEach(function(d){
-    var r=S.counts[d],p=priceOn(d)||{from:'',l:0,d:0},dt={d:d,l:0,dn:0,amt:0};
+    var r=S.counts[d],p=(plist?priceOnL(plist,d):priceOn(d))||{from:'',l:0,d:0},dt={d:d,l:0,dn:0,amt:0};
     Object.keys(r).forEach(function(pid){var c=r[pid];
       var x=per[pid]||(per[pid]={l:0,d:0,amt:0});x.l+=c[0];x.d+=c[1];x.amt+=c[0]*p.l+c[1]*p.d;
       dt.l+=c[0];dt.dn+=c[1]});
@@ -354,7 +355,7 @@ function changedSince(v){if(!SST.loaded)return false;var c=calc(v.from,v.to);ret
 /* ---------- the invoice page (preview, PDF, print) ---------- */
 function buildInvoice(v,draft){
   var period=v.from===v.to?fmtDate(v.from):'من '+fmtDate(v.from)+' إلى '+fmtDate(v.to);
-  var h='<div class="rpt"><div class="ih"><div><h1>فاتورة</h1>'+(draft?'<div class="draft">مسودة، لسا ما صدرت</div>':'<div class="no">رقم الفاتورة: '+v.no+'</div>')+'</div>'+
+  var h='<div class="rpt"><div class="ih"><div><h1>فاتورة</h1>'+(draft?'<div class="draft">معاينة: الفترة لسا ما خلصت</div>':'<div class="no">رقم الفاتورة: <bdi dir="ltr">'+esc(v.no)+'</bdi></div>')+'</div>'+
     '<div class="meta">التاريخ: '+fmtDate(v.issued||todayStr())+'<br>الفترة: '+period+'<br>عدد الأيام: '+v.days.length+'</div></div>';
   h+='<div class="pt"><div><span>من</span><b><bdi>'+esc(v.rest)+'</bdi></b></div><div><span>إلى</span><b><bdi>'+esc(v.toName)+'</bdi></b></div></div>';
   h+='<h2>الحساب</h2><table><thead><tr><th>البند</th><th>العدد</th><th>سعر الوجبة ('+CUR+')</th><th>المبلغ ('+CUR+')</th></tr></thead><tbody>';
@@ -367,9 +368,9 @@ function buildInvoice(v,draft){
   v.rows.forEach(function(r){h+='<tr><td>'+esc(r.name)+'</td><td>'+r.l+'</td><td>'+r.d+'</td><td>'+money(r.amt)+'</td></tr>'});
   h+='<tr class="tt"><td>المجموع</td><td>'+v.tot.l+'</td><td>'+v.tot.d+'</td><td>'+money(v.tot.t)+'</td></tr></tbody></table>';
   h+='<div class="sig"><div>توقيع <bdi>'+esc(v.rest)+'</bdi></div><div>توقيع <bdi>'+esc(v.toName)+'</bdi></div></div>';
-  h+='<div class="foot">الأعداد مأخوذة من برنامج طلبية المطعم'+(draft?'':' · صدرت في '+hm(v.at))+'</div></div>';
-  var title=draft?'مسودة فاتورة المطعم':'فاتورة المطعم رقم '+v.no;
-  var fn=draft?'invoice-draft-'+v.from+'_'+v.to+'.pdf':'invoice-'+v.no+'.pdf';
+  h+='<div class="foot">الأعداد مأخوذة من برنامج طلبية المطعم'+(draft?'':' · فاتورة تلقائية')+'</div></div>';
+  var title=(draft?'معاينة فاتورة المطعم ':'فاتورة المطعم رقم ')+v.no;
+  var fn=(draft?'invoice-preview-':'invoice-')+v.no+'.pdf';
   return {title:title,filename:fn,html:h}}
 function draftOf(c){return {from:c.from,to:c.to,rows:c.rows,days:c.days,segs:c.segs,tot:c.tot,rest:restName(),toName:toName(),issued:todayStr()}}
 
@@ -386,72 +387,66 @@ function joinCard(){
     '<div class="lbl" style="margin-top:8px">رمز المشروع (نفسه اللي ببرنامج المطعم)</div><input type="text" id="jC" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false">'+
     '<div class="lbl" id="jE" style="color:var(--out);margin-top:6px"></div><button class="btn pri" id="jGo" style="width:100%;margin-top:6px">ربط</button></div>'}
 function loadingCard(){return SST.loaded?'':'<div class="card warn">'+(SST.cache&&!SST.lastOk&&!Object.keys(S.counts).length?'جارٍ تنزيل الأعداد من السيرفر... إذا ما في إنترنت، شغّل النت مرة وحدة.':'جارٍ تحديث الأعداد من السيرفر...')+'</div>'}
-function defaultPeriod(){
-  var last=invoices().slice().sort(function(a,b){return a.to<b.to?1:a.to>b.to?-1:0})[0];
-  if(last&&last.to<todayStr()){ui.from=addDays(last.to,1);ui.to=todayStr()}
-  else{ui.from=monthStart();ui.to=todayStr()}}
+/* ---------- automatic invoices: every month has three fixed periods ----------
+   1 to 10, 11 to 20, 21 to the end of the month. The invoice number is the period itself:
+   yymm-part, e.g. 2612-1 = 1 to 10 December 2026. So it is short, never repeats, and after a
+   reinstall the same invoices come back from the server's counts with the same numbers.
+   When a period is over, its lunch and dinner prices are locked (S.lock), so a later price
+   change never changes a finished invoice. The period that is still running is only a preview. */
+function lastDay(y,m){return new Date(y,m,0).getDate()}
+function periodOf(y,m,k){var mm=pad(m),a=k===1?1:k===2?11:21,b=k===1?10:k===2?20:lastDay(y,m);
+  return {no:String(y).slice(2)+mm+'-'+k,y:y,m:m,k:k,from:y+'-'+mm+'-'+pad(a),to:y+'-'+mm+'-'+pad(b)}}
+function curPeriod(){var t=todayStr(),y=+t.slice(0,4),m=+t.slice(5,7),d=+t.slice(8,10);return periodOf(y,m,d<=10?1:d<=20?2:3)}
+/* finished periods, oldest first, from the month of the first meal count */
+function donePeriods(){var days=Object.keys(S.counts).sort();if(!days.length)return [];
+  var y=+days[0].slice(0,4),m=+days[0].slice(5,7),cur=curPeriod(),out=[];
+  for(var guard=0;guard<600;guard++){for(var k=1;k<=3;k++){var p=periodOf(y,m,k);if(p.from>=cur.from)return out;out.push(p)}
+    m++;if(m>12){m=1;y++}}
+  return out}
+function lockPrices(){if(!hasPrice())return;var ch=false;
+  donePeriods().forEach(function(p){if(!S.lock[p.no]){S.lock[p.no]={list:JSON.parse(JSON.stringify(S.price.list)),at:Date.now()};ch=true}});
+  if(ch)saveSoon()}
+function invOf(p,draft){var lk=S.lock[p.no],c=calc(p.from,p.to,lk&&!draft?lk.list:null);
+  return {no:p.no,from:p.from,to:p.to,rows:c.rows,days:c.days,segs:c.segs,tot:c.tot,rest:restName(),toName:toName(),issued:draft?todayStr():p.to}}
+function periodTxt(p){return fmtDate(p.from)+' - '+fmtDate(p.to)}
+function noTag(no){return '<bdi dir="ltr">'+esc(no)+'</bdi>'}
 function renderNew(){
-  if(!ui.from)defaultPeriod();
-  var h=updateBanner()+loadingCard();
-  h+='<div class="card"><h4>فترة الفاتورة</h4><div class="grid2"><div><div class="lbl">من</div><input type="date" id="f_from" value="'+ui.from+'"></div><div><div class="lbl">إلى</div><input type="date" id="f_to" value="'+ui.to+'"></div></div>'+
-    '<div class="row" style="gap:6px;flex-wrap:wrap"><button class="sm" data-rq="m">هذا الشهر</button><button class="sm" data-rq="pm">الشهر الماضي</button>'+(invoices().length?'<button class="sm" data-rq="after">بعد آخر فاتورة</button>':'')+'</div></div>';
-  h+='<div id="res"></div>';
-  $('app').innerHTML=h;showNew()}
-function showNew(){
-  var box=$('res');if(!box)return;
-  if(ui.from>ui.to){box.innerHTML='<div class="card empty">تاريخ البداية بعد تاريخ النهاية</div>';return}
-  var c=calc(ui.from,ui.to),h='';
-  if(!hasPrice())h+='<div class="card bad">ما في أسعار لهلق. حط سعر الغداء وسعر العشاء من «الأسعار» قبل ما تصدر فاتورة. <button class="sm" data-tab="price" style="margin-top:8px;display:block">فتح الأسعار</button></div>';
-  if(ui.to>=todayStr())h+='<div class="card warn">الفترة فيها اليوم، وأعداد اليوم ممكن تتغير ببرنامج المطعم لحد الساعة 12 بالليل.</div>';
-  var ov=overlaps(ui.from,ui.to);
-  if(ov.length)h+='<div class="card bad">ما بيصير تصدر فاتورة بهالفترة، لأن فيها أيام محسوبة بفاتورة صادرة: '+overlapText(ov,ui.from,ui.to)+'. غيّر الفترة، أو احذف الفاتورة القديمة إذا كانت غلط.</div>';
-  h+='<div class="card"><div class="tots"><div class="tl"><span>غداء</span><b>'+c.tot.l+'</b></div><div class="td"><span>عشاء</span><b>'+c.tot.d+'</b></div><div><span>أيام</span><b>'+c.days.length+'</b></div></div>'+
-    '<div class="big"><span>المبلغ</span><b>'+money(c.tot.t)+'</b> '+CUR+'</div>';
-  if(c.segs.length>1)h+='<div class="lbl" style="margin-top:8px">تغيّر السعر خلال هالفترة، وكل يوم محسوب بسعره.</div>';
-  h+='<div class="row"><button class="btn" id="nPrev">معاينة</button><button class="btn pri" id="nIssue">إصدار الفاتورة</button></div></div>';
-  if(!c.days.length){box.innerHTML=h+'<div class="card empty">ما في وجبات مسجلة بهالفترة</div>';return}
+  lockPrices();
+  var p=curPeriod(),v=invOf(p,true),h=updateBanner()+loadingCard();
+  if(!hasPrice())h+='<div class="card bad">ما في أسعار لهلق. حط سعر الغداء وسعر العشاء من «الأسعار». <button class="sm" data-tab="price" style="margin-top:8px;display:block">فتح الأسعار</button></div>';
+  h+='<div class="card"><h4>الفترة الحالية: '+periodTxt(p)+'</h4><div class="lbl">بتصير فاتورة رقم '+noTag(p.no)+' لحالها بعد ما تخلص الفترة، يوم '+fmtDate(addDays(p.to,1))+'. لهلق هي معاينة، والأعداد ممكن تتغير.</div>'+
+    '<div class="tots"><div class="tl"><span>غداء</span><b>'+v.tot.l+'</b></div><div class="td"><span>عشاء</span><b>'+v.tot.d+'</b></div><div><span>أيام</span><b>'+v.days.length+'</b></div></div>'+
+    '<div class="big"><span>المبلغ لهلق</span><b>'+money(v.tot.t)+'</b> '+CUR+'</div>';
+  if(v.segs.length>1)h+='<div class="lbl" style="margin-top:8px">تغيّر السعر خلال هالفترة، وكل يوم محسوب بسعره.</div>';
+  h+='<div class="row"><button class="btn pri" id="nPrev">معاينة</button></div></div>';
+  if(!v.days.length){$('app').innerHTML=h+'<div class="card empty">ما في وجبات مسجلة بهالفترة لهلق</div>';return}
   h+='<div class="card"><h4>حسب الجهة</h4><table class="t"><thead><tr><th>الجهة</th><th>غداء</th><th>عشاء</th><th>المبلغ</th></tr></thead><tbody>';
-  c.rows.forEach(function(r){h+='<tr><td>'+esc(r.name)+'</td><td class="l">'+r.l+'</td><td class="d">'+r.d+'</td><td>'+money(r.amt)+'</td></tr>'});
-  h+='<tr class="tt"><td>المجموع</td><td>'+c.tot.l+'</td><td>'+c.tot.d+'</td><td>'+money(c.tot.t)+'</td></tr></tbody></table></div>';
-  box.innerHTML=h}
-function issue(){
-  var c=calc(ui.from,ui.to);
-  if(!hasPrice())return toast('حط الأسعار أول من «الأسعار»');
-  if(!c.days.length)return toast('ما في وجبات مسجلة بهالفترة');
-  var ov=overlaps(ui.from,ui.to);
-  if(ov.length)return confirmBox('ما بيصير تصدر هالفاتورة، لأن فيها أيام محسوبة بفاتورة صادرة: '+overlapText(ov,ui.from,ui.to)+'. غيّر الفترة، أو احذف الفاتورة القديمة إذا كانت غلط.','تمام',false);
-  var msg='رح تصدر فاتورة بمبلغ '+money(c.tot.t)+' '+CUR+' عن '+c.days.length+' يوم.'+(ui.to>=todayStr()?' وأعداد اليوم لسا ممكن تتغير.':'');
-  confirmBox(msg,'إصدار',false).then(function(ok){if(!ok||overlaps(ui.from,ui.to).length)return;
-    var v=draftOf(c);v.no=nextNo();v.at=Date.now();
-    S.inv[v.no]=v;saveSoon();put('iv'+v.no,v);
-    ui.from='';ui.tab='list';render();toast('صدرت الفاتورة رقم '+v.no);
-    setTimeout(function(){openPreview(buildInvoice(v))},300)})}
-function renderList(){
-  var list=invoices(),h=updateBanner();
-  if(!list.length){$('app').innerHTML=h+'<div class="card empty">ما في فواتير صادرة لهلق.<br>اعمل وحدة من «فاتورة جديدة».</div>';return}
-  var sum=list.reduce(function(s,v){return s+(v.tot.t||0)},0);
-  h+='<div class="card"><h4>الفواتير الصادرة ('+list.length+')</h4>';
-  list.forEach(function(v){
-    h+='<div class="it" data-inv="'+v.no+'" style="cursor:pointer"><div class="tx"><b>فاتورة رقم '+v.no+'</b><div class="lbl" style="margin:2px 0 0">'+fmtDate(v.from)+' - '+fmtDate(v.to)+' · غداء '+v.tot.l+' · عشاء '+v.tot.d+'</div>'+
-      (changedSince(v)?'<span class="tag">⚠ الأعداد أو الأسعار تغيّرت بعد الإصدار</span>':'')+'</div><div class="amt">'+money(v.tot.t)+'<div class="lbl" style="margin:0;text-align:center">'+CUR+'</div></div></div>'});
-  h+='</div><div class="lbl" style="text-align:center">مجموع الفواتير: <b>'+money(sum)+'</b> '+CUR+'</div>';
+  v.rows.forEach(function(r){h+='<tr><td>'+esc(r.name)+'</td><td class="l">'+r.l+'</td><td class="d">'+r.d+'</td><td>'+money(r.amt)+'</td></tr>'});
+  h+='<tr class="tt"><td>المجموع</td><td>'+v.tot.l+'</td><td>'+v.tot.d+'</td><td>'+money(v.tot.t)+'</td></tr></tbody></table></div>';
   $('app').innerHTML=h}
-function openInv(no){var v=S.inv[no];if(!v||v.deleted)return;ui.sel=no;
-  var ch=changedSince(v);
-  $('sheet').innerHTML='<h3>فاتورة رقم '+v.no+'</h3><div class="lbl">'+fmtDate(v.from)+' - '+fmtDate(v.to)+' · صدرت '+hm(v.at)+'</div>'+
+function doneInvoices(){return donePeriods().map(function(p){return invOf(p,false)}).filter(function(v){return v.days.length}).reverse()}
+function renderList(){
+  lockPrices();
+  var list=doneInvoices(),h=updateBanner()+loadingCard();
+  if(!list.length){$('app').innerHTML=h+'<div class="card empty">ما في فواتير لهلق.<br>كل فترة (1-10، 11-20، 21-آخر الشهر) بتصير فاتورة لحالها لما تخلص.</div>';return}
+  if(!hasPrice())h+='<div class="card bad">ما في أسعار، فالمبالغ صفر. حط الأسعار من «الأسعار».</div>';
+  h+='<div class="card"><h4>الفواتير ('+list.length+')</h4>';
+  list.forEach(function(v){
+    h+='<div class="it" data-inv="'+esc(v.no)+'" style="cursor:pointer"><div class="tx"><b>فاتورة رقم '+noTag(v.no)+'</b><div class="lbl" style="margin:2px 0 0">'+periodTxt(v)+' · غداء '+v.tot.l+' · عشاء '+v.tot.d+'</div></div><div class="amt">'+money(v.tot.t)+'<div class="lbl" style="margin:0;text-align:center">'+CUR+'</div></div></div>'});
+  h+='</div>';
+  $('app').innerHTML=h}
+function findDone(no){var p=donePeriods().filter(function(x){return x.no===no})[0];return p?invOf(p,false):null}
+function openInv(no){var v=findDone(no);if(!v)return;ui.sel=no;
+  $('sheet').innerHTML='<h3>فاتورة رقم '+noTag(v.no)+'</h3><div class="lbl">'+periodTxt(v)+'</div>'+
     '<div class="big" style="margin-bottom:10px"><span>المبلغ</span><b>'+money(v.tot.t)+'</b> '+CUR+'</div>'+
-    (ch?'<div class="card warn" style="box-shadow:none">بعد ما صدرت هالفاتورة تغيّرت أعداد أو أسعار بهالفترة. الفاتورة بتضل متل ما صدرت. إذا بدك الأرقام الجديدة، احذفها واعمل وحدة جديدة.</div>':'')+
     '<div class="row"><button class="btn" id="iPrev">معاينة</button><button class="btn" id="iPrint">طباعة</button><button class="btn pri" id="iPdf">إرسال PDF</button></div>'+
-    '<div class="row"><button class="btn danger" id="iDel">حذف الفاتورة</button><button class="btn" data-close="1">إغلاق</button></div>';
+    '<div class="row"><button class="btn" data-close="1">إغلاق</button></div>';
   openSheet()}
-function delInv(no){var v=S.inv[no];if(!v)return;closeSheet();
-  setTimeout(function(){confirmBox('حذف الفاتورة رقم '+no+'؟ رقمها ما بينعاد استعماله.','حذف',true).then(function(ok){if(!ok)return;
-    requireAdmin(function(){S.inv[no]={no:S.inv[no].no,deleted:true,at:Date.now()};saveSoon();render(true);toast('انحذفت الفاتورة')})})},80)}
 function renderPrice(){
   var h=updateBanner()+loadingCard(),cp=curPrice();
   h+='<div class="card"><h4>السعر الحالي</h4>'+(cp?'<div class="tots"><div class="tl"><span>الغداء</span><b>'+money(cp.l)+'</b></div><div class="td"><span>العشاء</span><b>'+money(cp.d)+'</b></div></div><div class="lbl" style="text-align:center;margin-top:6px">'+CUR+' للوجبة</div>':
     '<div class="empty">ما في أسعار لهلق</div>')+
-    '<button class="btn pri" id="pNew" style="width:100%;margin-top:10px">'+(hasPrice()?'تغيير السعر':'تحديد السعر')+'</button><div class="lbl" style="margin-top:8px">السعر الجديد بيبدأ من تاريخ بتختاره، والأيام اللي قبله بتضل بالسعر القديم.</div></div>';
+    '<button class="btn pri" id="pNew" style="width:100%;margin-top:10px">'+(hasPrice()?'تغيير السعر':'تحديد السعر')+'</button><div class="lbl" style="margin-top:8px">السعر الجديد بيبدأ من تاريخ بتختاره، والأيام اللي قبله بتضل بالسعر القديم. الفواتير اللي خلصت أسعارها ثابتة وما بتتغير.</div></div>';
   var list=priceList();
   if(list.length){h+='<div class="card"><h4>سجل الأسعار</h4>';
     list.slice().reverse().forEach(function(e){h+='<div class="it"><div class="tx"><b>'+(e.from?'من '+fmtDate(e.from):'من البداية')+'</b><div class="lbl" style="margin:2px 0 0">غداء '+money(e.l)+' · عشاء '+money(e.d)+' '+CUR+'</div></div><button class="sm" data-pedit="'+esc(e.from)+'">تعديل</button>'+(list.length>1?'<button class="sm" data-pdel="'+esc(e.from)+'" style="color:var(--out)">حذف</button>':'')+'</div>'});
@@ -460,7 +455,7 @@ function renderPrice(){
 function priceEditor(from){
   var e=from!=null?S.price.list.find(function(x){return x.from===from}):null,first=!hasPrice(),cp=curPrice()||{l:0,d:0};
   var dateRow=first||(e&&!e.from)?'<div class="lbl" style="margin-top:8px">'+(first?'أول سعر بينطبق على كل الأيام المسجلة.':'هالسعر بينطبق من البداية.')+'</div>':
-    '<div class="lbl" style="margin-top:8px">يبدأ من تاريخ</div><input type="date" id="pf" value="'+(e?e.from:todayStr())+'"'+(e?' disabled':'')+'>';
+    '<div class="lbl" style="margin-top:8px">يبدأ من تاريخ</div><input type="date" id="pf" min="'+curPeriod().from+'" value="'+(e?e.from:todayStr())+'"'+(e?' disabled':'')+'>';
   $('sheet').innerHTML='<h3>'+(e?'تعديل السعر':first?'تحديد السعر':'سعر جديد')+'</h3>'+
     '<div class="grid2"><div><div class="lbl">سعر الغداء ('+CUR+')</div><input type="text" inputmode="numeric" id="pl" value="'+((e||cp).l||'')+'"></div><div><div class="lbl">سعر العشاء ('+CUR+')</div><input type="text" inputmode="numeric" id="pd" value="'+((e||cp).d||'')+'"></div></div>'+
     dateRow+'<div class="lbl" id="pE" style="color:var(--out);margin-top:6px"></div><div class="row"><button class="btn pri" id="pSave" data-from="'+(e?esc(e.from):first?'':'?')+'">حفظ</button><button class="btn" data-close="1">إلغاء</button></div>';
@@ -469,10 +464,10 @@ function savePrice(btn){
   var l=toMoney($('pl').value),d=toMoney($('pd').value),from=btn.dataset.from,err=$('pE');
   if(!l||!d){err.textContent='اكتب سعر الغداء وسعر العشاء';return}
   if(from==='?'){from=$('pf').value;if(!from){err.textContent='اختار التاريخ';return}}
-  var iss=invoices().filter(function(v){return v.to>=from});
+  if(from&&from<curPeriod().from&&btn.dataset.from==='?'){err.textContent='الفواتير اللي خلصت أسعارها ثابتة. خلي السعر الجديد يبلّش من '+fmtDate(curPeriod().from)+' أو بعد.';return}
   closeSheet();
   setTimeout(function(){
-    (iss.length?confirmBox('في فواتير صادرة بتشمل أيام من '+(from?fmtDate(from):'البداية')+' وبعد (رقم '+iss.map(function(v){return v.no}).join('، ')+'). هالفواتير ما بتتغير، بس رح تبين إنها تغيّرت. متابعة؟','متابعة',false):Promise.resolve(true)).then(function(ok){if(!ok)return;
+    Promise.resolve(true).then(function(ok){if(!ok)return;
       requireAdmin(function(){
         var list=S.price.list.filter(function(x){return x.from!==from});list.push({from:from,l:l,d:d});
         writePrice(list);render(true);toast('انحفظ السعر ✓')})})},80)}
@@ -486,7 +481,7 @@ function delPrice(from){
 function renderSet(){
   var h=updateBanner();
   h+='<div class="card"><h4>☁ الاتصال بسيرفر المطعم</h4><div id="syS" style="margin:6px 0">'+syncStatus()+'</div>'+
-    '<div class="lbl">البرنامج بيقرا الأعداد بس وما بيعدّل عليها. الأسعار والفواتير محفوظة على هالجوال بس.</div></div>';
+    '<div class="lbl">البرنامج بيقرا الأعداد بس وما بيعدّل عليها. الأسعار محفوظة على هالجوال بس، والفواتير بتنحسب لحالها من أعداد السيرفر.</div></div>';
   h+='<div class="card"><h4>💾 نسخة احتياطية</h4><div class="lbl">إذا انمسح البرنامج أو تغيّر الجوال، بتروح الأسعار والفواتير. احفظ نسخة كل فترة وابعتها لحالك على الواتساب.</div>'+
     '<div class="row"><button class="btn pri" id="bSave">حفظ نسخة</button><button class="btn" id="bLoad">استرجاع نسخة</button></div><input type="file" id="bFile" accept=".json,application/json,text/plain,*/*" style="display:none"></div>';
   h+='<div class="card"><h4>الأسماء على الفاتورة</h4><div class="lbl">من (المطعم)</div><input type="text" id="nR" value="'+esc(S.price.rest)+'" placeholder="Aseel Restaurant">'+
@@ -566,7 +561,7 @@ async function sharePDF(rep){toast('جارٍ تجهيز الملف...');
   try{await shareFile(await makePDF(rep.html),rep.filename,rep.title)}catch(e){toast('تعذر إنشاء PDF: '+(e&&e.message||e))}}
 
 /* ---------- events ---------- */
-function selInv(){return S.inv[ui.sel]&&!S.inv[ui.sel].deleted?buildInvoice(S.inv[ui.sel]):null}
+function selInv(){var v=findDone(ui.sel);return v?buildInvoice(v):null}
 document.addEventListener('click',function(ev){
   var t=ev.target,el=t.closest?t.closest('[data-tab],[data-rq],[data-inv],[data-pedit],[data-pdel],[data-close],button'):null;
   if(!el)return;var r;
@@ -575,19 +570,12 @@ document.addEventListener('click',function(ev){
   if(el.dataset.inv){openInv(el.dataset.inv);return}
   if(el.dataset.pedit!=null){priceEditor(el.dataset.pedit);return}
   if(el.dataset.pdel!=null){delPrice(el.dataset.pdel);return}
-  if(el.dataset.rq){var q=el.dataset.rq,d=new Date();
-    if(q==='m'){ui.from=monthStart();ui.to=todayStr()}
-    else if(q==='pm'){ui.from=ds(new Date(d.getFullYear(),d.getMonth()-1,1));ui.to=ds(new Date(d.getFullYear(),d.getMonth(),0))}
-    else if(q==='after'){var last=invoices().slice().sort(function(a,b){return a.to<b.to?1:a.to>b.to?-1:0})[0];if(last){ui.from=addDays(last.to,1);ui.to=todayStr();if(ui.from>ui.to)ui.to=ui.from}}
-    $('f_from').value=ui.from;$('f_to').value=ui.to;showNew();return}
   switch(el.id){
     case 'jGo':join();break;
-    case 'nPrev':r=calc(ui.from,ui.to);if(!r.days.length){toast('ما في وجبات مسجلة بهالفترة');break}openPreview(buildInvoice(draftOf(r),true));break;
-    case 'nIssue':issue();break;
+    case 'nPrev':r=invOf(curPeriod(),true);if(!r.days.length){toast('ما في وجبات مسجلة بهالفترة لهلق');break}openPreview(buildInvoice(r,true));break;
     case 'iPrev':r=selInv();if(r){closeSheet();setTimeout(function(){openPreview(r)},80)}break;
     case 'iPrint':r=selInv();if(r)printAny(r);break;
     case 'iPdf':r=selInv();if(r)sharePDF(r);break;
-    case 'iDel':delInv(ui.sel);break;
     case 'pNew':priceEditor(null);break;
     case 'pSave':savePrice(el);break;
     case 'nSave':S.price.rest=clean($('nR').value);S.price.to=clean($('nT').value);writePrice(S.price.list);toast('انحفظت الأسماء');break;
@@ -603,8 +591,7 @@ document.addEventListener('click',function(ev){
 });
 document.addEventListener('change',function(ev){var t=ev.target;
   if(t.id==='bFile'&&t.files&&t.files[0]){loadBackup(t.files[0]);return}
-  if(t.id==='f_from'&&t.value){ui.from=t.value;showNew()}
-  else if(t.id==='f_to'&&t.value){ui.to=t.value;showNew()}});
+});
 document.addEventListener('keydown',function(ev){if(ev.key==='Enter'&&ev.target.id==='jC')join()});
 $('ov').addEventListener('click',function(ev){if(ev.target===$('ov'))closeSheet()});
 /* redraw when the restaurant app changed something, but never while typing or with a window open */
@@ -624,16 +611,16 @@ addHomeBtn();setTimeout(addHomeBtn,1500);
 
 /* backup: prices, names and invoices in one file */
 function saveBackup(){
-  var data={app:'restaurant-invoice',v:1,at:Date.now(),price:S.price,inv:S.inv};
+  var data={app:'restaurant-invoice',v:2,at:Date.now(),price:S.price,lock:S.lock};
   var blob=new Blob([JSON.stringify(data)],{type:'application/json'});
   shareFile(blob,'invoice-backup-'+todayStr()+'.json','نسخة احتياطية - فاتورة المطعم')}
 function loadBackup(f){var r=new FileReader();
   r.onload=function(){var d;try{d=JSON.parse(String(r.result))}catch(e){d=null}
-    if(!d||d.app!=='restaurant-invoice'||!d.price||typeof d.inv!=='object'){toast('هالملف مش نسخة من برنامج الفاتورة');return}
-    var nInv=Object.keys(d.inv).length;
-    confirmBox('استرجاع النسخة؟ فيها '+(Array.isArray(d.price.list)?d.price.list.length:0)+' سعر و'+nInv+' فاتورة. الأسعار والأسماء اللي على الجوال بتتبدل، والفواتير بتنضاف للموجودة.','استرجاع',false).then(function(ok){if(!ok)return;
+    if(!d||d.app!=='restaurant-invoice'||!d.price){toast('هالملف مش نسخة من برنامج الفاتورة');return}
+    var lk=d.lock&&typeof d.lock==='object'?d.lock:{},nL=Object.keys(lk).length;
+    confirmBox('استرجاع النسخة؟ الأسعار والأسماء اللي على الجوال بتتبدل'+(nL?'، وأسعار '+nL+' فترة خلصت بترجع متل ما كانت':'')+'.','استرجاع',false).then(function(ok){if(!ok)return;
       applyX('fprice',d.price);
-      Object.keys(d.inv).forEach(function(k){var v=d.inv[k];if(/^\d+(-\d+)?$/.test(k)&&v&&typeof v==='object'&&!S.inv[k])S.inv[k]=v.deleted?{no:v.no||k,deleted:true,at:v.at||0}:v});
+      Object.keys(lk).forEach(function(k){var x=lk[k];if(/^\d{4}-[123]$/.test(k)&&x&&Array.isArray(x.list))S.lock[k]={list:x.list.filter(function(e){return e&&typeof e.from==='string'}).map(function(e){return {from:e.from,l:Number(e.l)||0,d:Number(e.d)||0}}),at:Number(x.at)||Date.now()}});
       saveSoon();render(true);toast('تم الاسترجاع ✓')})};
   r.readAsText(f)}
 function applyX(id,x){/* local records: prices and invoices */
@@ -659,7 +646,7 @@ if(isNative()){
     if(document.visibilityState!=='visible')return;
     var last=parseInt(lsGet(KEY_CHK)||'0',10)||0;if(Date.now()-last>3600000)checkUpdate(false)});
 }
-window.__inv={S:function(){return S},ui:ui,calc:calc,applyDoc:applyDoc,buildInvoice:buildInvoice,priceOn:priceOn,render:render,setSY:function(o){SY=o;saveSY()},loaded:function(){SST.loaded=true}};
+window.__inv={curPeriod:curPeriod,donePeriods:donePeriods,doneInvoices:doneInvoices,invOf:invOf,S:function(){return S},ui:ui,calc:calc,applyDoc:applyDoc,buildInvoice:buildInvoice,priceOn:priceOn,render:render,setSY:function(o){SY=o;saveSY()},loaded:function(){SST.loaded=true}};
 })();
 </script>
 </body>
