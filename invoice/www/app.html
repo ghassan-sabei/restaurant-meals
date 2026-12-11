@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
-<meta name="app-version" content="2">
+<meta name="app-version" content="3">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <title>فاتورة المطعم</title>
@@ -313,8 +313,8 @@ function priceList(){return S.price.list.slice().sort(function(a,b){return a.fro
 function priceOn(d){var p=null;priceList().forEach(function(e){if(e.from<=d)p=e});return p}
 function curPrice(){return priceOn(todayStr())}
 function hasPrice(){return S.price.list.length>0}
-function restName(){return S.price.rest||'المطعم'}
-function toName(){return S.price.to||'الإدارة'}
+function restName(){return S.price.rest||'Aseel Restaurant'}
+function toName(){return S.price.to||'SATCON Company'}
 
 /* ---------- parties and the calculation ---------- */
 function pname(pid){var p=S.parties[pid];return p?p.name:(pid==='1'?'موظفين التشطيب':pid==='2'?'موظفين الحفر':'جهة '+pid)}
@@ -348,7 +348,7 @@ function buildInvoice(v,draft){
   var period=v.from===v.to?fmtDate(v.from):'من '+fmtDate(v.from)+' إلى '+fmtDate(v.to);
   var h='<div class="rpt"><div class="ih"><div><h1>فاتورة</h1>'+(draft?'<div class="draft">مسودة، لسا ما صدرت</div>':'<div class="no">رقم الفاتورة: '+v.no+'</div>')+'</div>'+
     '<div class="meta">التاريخ: '+fmtDate(v.issued||todayStr())+'<br>الفترة: '+period+'<br>عدد الأيام: '+v.days.length+'</div></div>';
-  h+='<div class="pt"><div><span>من</span><b>'+esc(v.rest)+'</b></div><div><span>إلى</span><b>'+esc(v.toName)+'</b></div></div>';
+  h+='<div class="pt"><div><span>من</span><b><bdi>'+esc(v.rest)+'</bdi></b></div><div><span>إلى</span><b><bdi>'+esc(v.toName)+'</bdi></b></div></div>';
   h+='<h2>الحساب</h2><table><thead><tr><th>البند</th><th>العدد</th><th>سعر الوجبة ('+CUR+')</th><th>المبلغ ('+CUR+')</th></tr></thead><tbody>';
   var many=v.segs.length>1;
   v.segs.forEach(function(s){var when=many?' <span style="color:#555;font-size:13px">('+(s.from===s.to?fmtDate(s.from):fmtDate(s.from)+' - '+fmtDate(s.to))+')</span>':'';
@@ -361,7 +361,7 @@ function buildInvoice(v,draft){
   h+='<h2>حسب اليوم</h2><table><thead><tr><th>التاريخ</th><th>اليوم</th><th>غداء</th><th>عشاء</th><th>المبلغ ('+CUR+')</th></tr></thead><tbody>';
   v.days.forEach(function(x){h+='<tr><td>'+fmtDate(x.d)+'</td><td>'+weekday(x.d)+'</td><td>'+x.l+'</td><td>'+x.dn+'</td><td>'+money(x.amt)+'</td></tr>'});
   h+='<tr class="tt"><td>المجموع</td><td>'+v.days.length+' يوم</td><td>'+v.tot.l+'</td><td>'+v.tot.d+'</td><td>'+money(v.tot.t)+'</td></tr></tbody></table>';
-  h+='<div class="sig"><div>توقيع '+esc(v.rest)+'</div><div>توقيع '+esc(v.toName)+'</div></div>';
+  h+='<div class="sig"><div>توقيع <bdi>'+esc(v.rest)+'</bdi></div><div>توقيع <bdi>'+esc(v.toName)+'</bdi></div></div>';
   h+='<div class="foot">الأعداد مأخوذة من برنامج طلبية المطعم'+(draft?'':' · صدرت في '+hm(v.at))+'</div></div>';
   var title=draft?'مسودة فاتورة المطعم':'فاتورة المطعم رقم '+v.no;
   var fn=draft?'invoice-draft-'+v.from+'_'+v.to+'.pdf':'invoice-'+v.no+'.pdf';
@@ -483,8 +483,8 @@ function renderSet(){
     '<div class="lbl">البرنامج بيقرا الأعداد بس وما بيعدّل عليها. الأسعار والفواتير محفوظة على هالجوال بس.</div></div>';
   h+='<div class="card"><h4>💾 نسخة احتياطية</h4><div class="lbl">إذا انمسح البرنامج أو تغيّر الجوال، بتروح الأسعار والفواتير. احفظ نسخة كل فترة وابعتها لحالك على الواتساب.</div>'+
     '<div class="row"><button class="btn pri" id="bSave">حفظ نسخة</button><button class="btn" id="bLoad">استرجاع نسخة</button></div><input type="file" id="bFile" accept=".json,application/json,text/plain,*/*" style="display:none"></div>';
-  h+='<div class="card"><h4>الأسماء على الفاتورة</h4><div class="lbl">من (المطعم)</div><input type="text" id="nR" value="'+esc(S.price.rest)+'" placeholder="المطعم">'+
-    '<div class="lbl" style="margin-top:8px">إلى</div><input type="text" id="nT" value="'+esc(S.price.to)+'" placeholder="الإدارة">'+
+  h+='<div class="card"><h4>الأسماء على الفاتورة</h4><div class="lbl">من (المطعم)</div><input type="text" id="nR" value="'+esc(S.price.rest)+'" placeholder="Aseel Restaurant">'+
+    '<div class="lbl" style="margin-top:8px">إلى</div><input type="text" id="nT" value="'+esc(S.price.to)+'" placeholder="SATCON Company">'+
     '<button class="btn" id="nSave" style="width:100%;margin-top:10px">حفظ الأسماء</button></div>';
   h+='<div class="card"><h4>إصدار البرنامج: '+APP_VERSION+'</h4>'+(isNative()?'<div class="lbl">بيتحقق البرنامج من التحديثات لحاله لما ينفتح (إذا في إنترنت)، وبتوصلك بدون تنزيل ملف جديد.</div>'+(pendingUpdate()?'':'<button class="btn" id="chkupd" style="width:100%">التحقق من التحديث</button>'):'<div class="lbl">التحديثات التلقائية بتطبيق الأندرويد.</div>')+'</div>';
   $('app').innerHTML=h}
