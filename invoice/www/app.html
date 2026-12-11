@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
-<meta name="app-version" content="3">
+<meta name="app-version" content="4">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <title>فاتورة المطعم</title>
@@ -275,8 +275,8 @@ function applyDoc(col,id,x){var k=id.charAt(0),old;
   if(id==='fprice'){old=JSON.stringify(S.price);
     S.price={list:Array.isArray(x.list)?x.list.filter(function(e){return e&&typeof e.from==='string'}).map(function(e){return {from:e.from,l:Number(e.l)||0,d:Number(e.d)||0}}):[],rest:String(x.rest||''),to:String(x.to||'')};
     return old!==JSON.stringify(S.price)}
-  if(/^iv\d+$/.test(id)){var no=id.slice(2);old=JSON.stringify(S.inv[no]);
-    S.inv[no]=x.deleted?{no:Number(no),deleted:true}:x;return old!==JSON.stringify(S.inv[no])}
+  if(/^iv\d+(-\d+)?$/.test(id)){var no=id.slice(2);old=JSON.stringify(S.inv[no]);
+    S.inv[no]=x.deleted?{no:no,deleted:true}:x;return old!==JSON.stringify(S.inv[no])}
   return false}
 /* prices and invoices stay on this phone: nothing is written to the server */
 function put(){}
@@ -337,8 +337,11 @@ function calc(from,to){
   var rows=Object.keys(per).sort(porder).map(function(pid){return {pid:pid,name:pname(pid),l:per[pid].l,d:per[pid].d,amt:per[pid].amt}});
   segs.forEach(function(s){delete s.key});
   return {from:from,to:to,rows:rows,days:byDay,segs:segs,tot:tot}}
-function invoices(withDeleted){return Object.keys(S.inv).map(function(k){return S.inv[k]}).filter(function(v){return withDeleted||!v.deleted}).sort(function(a,b){return b.no-a.no})}
-function nextNo(){return invoices(true).reduce(function(m,v){return Math.max(m,Number(v.no)||0)},0)+1}
+function invoices(withDeleted){return Object.keys(S.inv).map(function(k){return S.inv[k]}).filter(function(v){return withDeleted||!v.deleted}).sort(function(a,b){return (b.at||0)-(a.at||0)||String(b.no).localeCompare(String(a.no))})}
+/* the invoice number is the date and time it was issued: yymmddhhmm, e.g. 2612110930 (11/12/2026 at 9:30).
+   A second invoice in the same minute gets -2, -3, ... Deleted invoices keep their number, so it is never used again. */
+function nextNo(){var d=new Date(),b=String(d.getFullYear()).slice(2)+pad(d.getMonth()+1)+pad(d.getDate())+pad(d.getHours())+pad(d.getMinutes()),n=b,i=1;
+  while(S.inv[n]){i++;n=b+'-'+i}return n}
 function overlaps(from,to){return invoices().filter(function(v){return !(v.to<from||v.from>to)})}
 /* an issued invoice whose period no longer gives the same counts or amount (changed after it was issued) */
 function changedSince(v){if(!SST.loaded)return false;var c=calc(v.from,v.to);return c.tot.l!==v.tot.l||c.tot.d!==v.tot.d||Math.round(c.tot.t)!==Math.round(v.tot.t)}
@@ -413,7 +416,7 @@ function issue(){
   var c=calc(ui.from,ui.to);
   if(!hasPrice())return toast('حط الأسعار أول من «الأسعار»');
   if(!c.days.length)return toast('ما في وجبات مسجلة بهالفترة');
-  var ov=overlaps(ui.from,ui.to),msg='رح تصدر فاتورة رقم '+nextNo()+' بمبلغ '+money(c.tot.t)+' '+CUR+' عن '+c.days.length+' يوم.'+
+  var ov=overlaps(ui.from,ui.to),msg='رح تصدر فاتورة بمبلغ '+money(c.tot.t)+' '+CUR+' عن '+c.days.length+' يوم.'+
     (ov.length?' انتبه: بعض الأيام محسوبة بالفاتورة '+ov.map(function(v){return v.no}).join('، ')+'.':'')+(ui.to>=todayStr()?' وأعداد اليوم لسا ممكن تتغير.':'');
   confirmBox(msg,'إصدار',!!ov.length).then(function(ok){if(!ok)return;
     var v=draftOf(c);v.no=nextNo();v.at=Date.now();
@@ -440,7 +443,7 @@ function openInv(no){var v=S.inv[no];if(!v||v.deleted)return;ui.sel=no;
   openSheet()}
 function delInv(no){var v=S.inv[no];if(!v)return;closeSheet();
   setTimeout(function(){confirmBox('حذف الفاتورة رقم '+no+'؟ رقمها ما بينعاد استعماله.','حذف',true).then(function(ok){if(!ok)return;
-    requireAdmin(function(){S.inv[no]={no:Number(no),deleted:true};saveSoon();put('iv'+no,{no:Number(no),deleted:true,at:Date.now()});render(true);toast('انحذفت الفاتورة')})})},80)}
+    requireAdmin(function(){S.inv[no]={no:S.inv[no].no,deleted:true,at:Date.now()};saveSoon();render(true);toast('انحذفت الفاتورة')})})},80)}
 function renderPrice(){
   var h=updateBanner()+loadingCard(),cp=curPrice();
   h+='<div class="card"><h4>السعر الحالي</h4>'+(cp?'<div class="tots"><div class="tl"><span>الغداء</span><b>'+money(cp.l)+'</b></div><div class="td"><span>العشاء</span><b>'+money(cp.d)+'</b></div></div><div class="lbl" style="text-align:center;margin-top:6px">'+CUR+' للوجبة</div>':
@@ -627,7 +630,7 @@ function loadBackup(f){var r=new FileReader();
     var nInv=Object.keys(d.inv).length;
     confirmBox('استرجاع النسخة؟ فيها '+(Array.isArray(d.price.list)?d.price.list.length:0)+' سعر و'+nInv+' فاتورة. الأسعار والأسماء اللي على الجوال بتتبدل، والفواتير بتنضاف للموجودة.','استرجاع',false).then(function(ok){if(!ok)return;
       applyX('fprice',d.price);
-      Object.keys(d.inv).forEach(function(k){var v=d.inv[k];if(/^\d+$/.test(k)&&v&&typeof v==='object'&&!S.inv[k])S.inv[k]=v.deleted?{no:Number(k),deleted:true}:v});
+      Object.keys(d.inv).forEach(function(k){var v=d.inv[k];if(/^\d+(-\d+)?$/.test(k)&&v&&typeof v==='object'&&!S.inv[k])S.inv[k]=v.deleted?{no:v.no||k,deleted:true,at:v.at||0}:v});
       saveSoon();render(true);toast('تم الاسترجاع ✓')})};
   r.readAsText(f)}
 function applyX(id,x){/* local records: prices and invoices */
