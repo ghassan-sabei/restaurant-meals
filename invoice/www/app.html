@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
-<meta name="app-version" content="5">
+<meta name="app-version" content="6">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <title>فاتورة المطعم</title>
@@ -338,11 +338,16 @@ function calc(from,to){
   segs.forEach(function(s){delete s.key});
   return {from:from,to:to,rows:rows,days:byDay,segs:segs,tot:tot}}
 function invoices(withDeleted){return Object.keys(S.inv).map(function(k){return S.inv[k]}).filter(function(v){return withDeleted||!v.deleted}).sort(function(a,b){return (b.at||0)-(a.at||0)||String(b.no).localeCompare(String(a.no))})}
-/* the invoice number is the date and time it was issued: yymmddhhmm, e.g. 2612110930 (11/12/2026 at 9:30).
-   A second invoice in the same minute gets -2, -3, ... Deleted invoices keep their number, so it is never used again. */
-function nextNo(){var d=new Date(),b=String(d.getFullYear()).slice(2)+pad(d.getMonth()+1)+pad(d.getDate())+pad(d.getHours())+pad(d.getMinutes()),n=b,i=1;
+/* the invoice number is the number of hours since 1/12/2026 at midnight when it was issued:
+   short (250 on 11/12/2026 at 10:00, about 8,800 after a year), and it only ever goes up, so it never comes back.
+   A second invoice in the same hour gets -2, -3, ... Deleted invoices keep their number, so it is never used again. */
+var NO_EPOCH=new Date(2026,11,1).getTime();
+function nextNo(){var b=String(Math.max(1,Math.floor((Date.now()-NO_EPOCH)/3600000))),n=b,i=1;
   while(S.inv[n]){i++;n=b+'-'+i}return n}
 function overlaps(from,to){return invoices().filter(function(v){return !(v.to<from||v.from>to)})}
+/* which invoices already hold days of this period, and which days */
+function overlapText(ov,from,to){return ov.map(function(v){var a=v.from>from?v.from:from,b=v.to<to?v.to:to;
+  return 'الفاتورة رقم '+v.no+' ('+(a===b?'يوم '+fmtDate(a):'الأيام من '+fmtDate(a)+' إلى '+fmtDate(b))+')'}).join('، ')}
 /* an issued invoice whose period no longer gives the same counts or amount (changed after it was issued) */
 function changedSince(v){if(!SST.loaded)return false;var c=calc(v.from,v.to);return c.tot.l!==v.tot.l||c.tot.d!==v.tot.d||Math.round(c.tot.t)!==Math.round(v.tot.t)}
 
@@ -382,7 +387,7 @@ function joinCard(){
     '<div class="lbl" id="jE" style="color:var(--out);margin-top:6px"></div><button class="btn pri" id="jGo" style="width:100%;margin-top:6px">ربط</button></div>'}
 function loadingCard(){return SST.loaded?'':'<div class="card warn">'+(SST.cache&&!SST.lastOk&&!Object.keys(S.counts).length?'جارٍ تنزيل الأعداد من السيرفر... إذا ما في إنترنت، شغّل النت مرة وحدة.':'جارٍ تحديث الأعداد من السيرفر...')+'</div>'}
 function defaultPeriod(){
-  var last=invoices()[0];
+  var last=invoices().slice().sort(function(a,b){return a.to<b.to?1:a.to>b.to?-1:0})[0];
   if(last&&last.to<todayStr()){ui.from=addDays(last.to,1);ui.to=todayStr()}
   else{ui.from=monthStart();ui.to=todayStr()}}
 function renderNew(){
@@ -399,7 +404,7 @@ function showNew(){
   if(!hasPrice())h+='<div class="card bad">ما في أسعار لهلق. حط سعر الغداء وسعر العشاء من «الأسعار» قبل ما تصدر فاتورة. <button class="sm" data-tab="price" style="margin-top:8px;display:block">فتح الأسعار</button></div>';
   if(ui.to>=todayStr())h+='<div class="card warn">الفترة فيها اليوم، وأعداد اليوم ممكن تتغير ببرنامج المطعم لحد الساعة 12 بالليل.</div>';
   var ov=overlaps(ui.from,ui.to);
-  if(ov.length)h+='<div class="card warn">بعض أيام هالفترة محسوبة بفاتورة صادرة: '+ov.map(function(v){return 'رقم '+v.no+' ('+fmtDate(v.from)+' - '+fmtDate(v.to)+')'}).join('، ')+'.</div>';
+  if(ov.length)h+='<div class="card bad">ما بيصير تصدر فاتورة بهالفترة، لأن فيها أيام محسوبة بفاتورة صادرة: '+overlapText(ov,ui.from,ui.to)+'. غيّر الفترة، أو احذف الفاتورة القديمة إذا كانت غلط.</div>';
   h+='<div class="card"><div class="tots"><div class="tl"><span>غداء</span><b>'+c.tot.l+'</b></div><div class="td"><span>عشاء</span><b>'+c.tot.d+'</b></div><div><span>أيام</span><b>'+c.days.length+'</b></div></div>'+
     '<div class="big"><span>المبلغ</span><b>'+money(c.tot.t)+'</b> '+CUR+'</div>';
   if(c.segs.length>1)h+='<div class="lbl" style="margin-top:8px">تغيّر السعر خلال هالفترة، وكل يوم محسوب بسعره.</div>';
@@ -413,9 +418,10 @@ function issue(){
   var c=calc(ui.from,ui.to);
   if(!hasPrice())return toast('حط الأسعار أول من «الأسعار»');
   if(!c.days.length)return toast('ما في وجبات مسجلة بهالفترة');
-  var ov=overlaps(ui.from,ui.to),msg='رح تصدر فاتورة بمبلغ '+money(c.tot.t)+' '+CUR+' عن '+c.days.length+' يوم.'+
-    (ov.length?' انتبه: بعض الأيام محسوبة بالفاتورة '+ov.map(function(v){return v.no}).join('، ')+'.':'')+(ui.to>=todayStr()?' وأعداد اليوم لسا ممكن تتغير.':'');
-  confirmBox(msg,'إصدار',!!ov.length).then(function(ok){if(!ok)return;
+  var ov=overlaps(ui.from,ui.to);
+  if(ov.length)return confirmBox('ما بيصير تصدر هالفاتورة، لأن فيها أيام محسوبة بفاتورة صادرة: '+overlapText(ov,ui.from,ui.to)+'. غيّر الفترة، أو احذف الفاتورة القديمة إذا كانت غلط.','تمام',false);
+  var msg='رح تصدر فاتورة بمبلغ '+money(c.tot.t)+' '+CUR+' عن '+c.days.length+' يوم.'+(ui.to>=todayStr()?' وأعداد اليوم لسا ممكن تتغير.':'');
+  confirmBox(msg,'إصدار',false).then(function(ok){if(!ok||overlaps(ui.from,ui.to).length)return;
     var v=draftOf(c);v.no=nextNo();v.at=Date.now();
     S.inv[v.no]=v;saveSoon();put('iv'+v.no,v);
     ui.from='';ui.tab='list';render();toast('صدرت الفاتورة رقم '+v.no);
@@ -572,7 +578,7 @@ document.addEventListener('click',function(ev){
   if(el.dataset.rq){var q=el.dataset.rq,d=new Date();
     if(q==='m'){ui.from=monthStart();ui.to=todayStr()}
     else if(q==='pm'){ui.from=ds(new Date(d.getFullYear(),d.getMonth()-1,1));ui.to=ds(new Date(d.getFullYear(),d.getMonth(),0))}
-    else if(q==='after'){var last=invoices()[0];if(last){ui.from=addDays(last.to,1);ui.to=todayStr();if(ui.from>ui.to)ui.to=ui.from}}
+    else if(q==='after'){var last=invoices().slice().sort(function(a,b){return a.to<b.to?1:a.to>b.to?-1:0})[0];if(last){ui.from=addDays(last.to,1);ui.to=todayStr();if(ui.from>ui.to)ui.to=ui.from}}
     $('f_from').value=ui.from;$('f_to').value=ui.to;showNew();return}
   switch(el.id){
     case 'jGo':join();break;
