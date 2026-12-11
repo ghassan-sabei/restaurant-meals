@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
-<meta name="app-version" content="4">
+<meta name="app-version" content="5">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <title>فاتورة المطعم</title>
@@ -361,9 +361,6 @@ function buildInvoice(v,draft){
   h+='<h2>حسب الجهة</h2><table><thead><tr><th>الجهة</th><th>غداء</th><th>عشاء</th><th>المبلغ ('+CUR+')</th></tr></thead><tbody>';
   v.rows.forEach(function(r){h+='<tr><td>'+esc(r.name)+'</td><td>'+r.l+'</td><td>'+r.d+'</td><td>'+money(r.amt)+'</td></tr>'});
   h+='<tr class="tt"><td>المجموع</td><td>'+v.tot.l+'</td><td>'+v.tot.d+'</td><td>'+money(v.tot.t)+'</td></tr></tbody></table>';
-  h+='<h2>حسب اليوم</h2><table><thead><tr><th>التاريخ</th><th>اليوم</th><th>غداء</th><th>عشاء</th><th>المبلغ ('+CUR+')</th></tr></thead><tbody>';
-  v.days.forEach(function(x){h+='<tr><td>'+fmtDate(x.d)+'</td><td>'+weekday(x.d)+'</td><td>'+x.l+'</td><td>'+x.dn+'</td><td>'+money(x.amt)+'</td></tr>'});
-  h+='<tr class="tt"><td>المجموع</td><td>'+v.days.length+' يوم</td><td>'+v.tot.l+'</td><td>'+v.tot.d+'</td><td>'+money(v.tot.t)+'</td></tr></tbody></table>';
   h+='<div class="sig"><div>توقيع <bdi>'+esc(v.rest)+'</bdi></div><div>توقيع <bdi>'+esc(v.toName)+'</bdi></div></div>';
   h+='<div class="foot">الأعداد مأخوذة من برنامج طلبية المطعم'+(draft?'':' · صدرت في '+hm(v.at))+'</div></div>';
   var title=draft?'مسودة فاتورة المطعم':'فاتورة المطعم رقم '+v.no;
