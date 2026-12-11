@@ -1,2 +1,4 @@
 node_modules/
 .DS_Store
+invoice/www/config.json
+invoice/android/app/src/main/assets/public/config.json

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
-<meta name="app-version" content="1">
+<meta name="app-version" content="2">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <title>فاتورة المطعم</title>
@@ -126,18 +126,15 @@ nav button.on{color:var(--pri);font-weight:700}
    (Firebase project satcon-restaurant, same PROJECT CODE), multiplies them by the
    lunch and dinner prices, and makes a numbered invoice (preview, print, PDF).
 
-   What it reads (written by the restaurant app, never changed here):
+   It works like the restaurant phone of the restaurant app: it only READS
      p/{code}/d/"p<id>"          a party: {name,kind,hidden}
      p/{code}/d/"c<date>_<pid>"  one party's meals on one day: {v:[lunch,dinner]}
-     p/{code}/x/"sadminPw"       the management password's hash: {v}
-   What it writes (only in x, which the restaurant phone can't read; the restaurant
-   app skips these two kinds of record, so nothing changes for it):
-     p/{code}/x/"fprice"         prices and names: {list:[{from,l,d}],rest,to,at}
-                                 from '' = from the very start; a new price starts on its own date,
-                                 so the days before it keep the old price
-     p/{code}/x/"iv<no>"         an issued invoice, frozen as it was issued (or {deleted:true,no})
-   The phone joins ONCE with the project code and the management password, exactly like a
-   recording phone of the restaurant app. No change to the server rules was needed.
+   and never writes to the server, never reads the notes (x), and asks for no password.
+   The project code comes from config.json, bundled in the APK (never in app.html, so the
+   public in-app update file doesn't carry it). With no config.json, it asks for the code once.
+   Prices, names and issued invoices are kept on this phone only (localStorage), with a
+   backup file to share and restore. A new price starts on its own date, so the days before
+   it keep the old price; an issued invoice is frozen as it was issued.
    ================================================================ */
 
 var STAFF_IDS={1:1,2:1};
@@ -216,14 +213,7 @@ function sha256(m){function R(n,x){return(x>>>n)|(x<<(32-n))}var K=[],H=[],i,j,p
     for(j=0;j<8;j++)H[j]=(H[j]+a[j])|0}
   return H.map(function(v){return("00000000"+(v>>>0).toString(16)).slice(-8)}).join("")}
 function isAdminPw(v){return(!!S.adminPw&&pwHash(v)===S.adminPw)||sha256('satcon-master|'+v)===MASTER}
-function requireAdmin(then){
-  $('sheet').innerHTML='<h3>🔒 كلمة سر الإدارة</h3><div class="lbl">نفس كلمة سر الإدارة ببرنامج طلبية المطعم.</div>'+
-    '<input type="password" id="pwI" autocomplete="off" style="font-size:20px"><div class="lbl" id="pwE" style="color:var(--out);display:none;margin-top:6px">كلمة السر غلط</div>'+
-    '<div class="row"><button class="btn pri" id="pwOk">متابعة</button><button class="btn" data-close="1">إلغاء</button></div>';
-  openSheet();var i=$('pwI');setTimeout(function(){i.focus()},250);
-  function ok(){if(!isAdminPw(i.value)){$('pwE').style.display='';i.value='';i.focus();return}closeSheet();setTimeout(then,60)}
-  $('pwOk').onclick=ok;i.onkeydown=function(e){if(e.key==='Enter')ok()};
-}
+function requireAdmin(then){then()}
 
 /* ---------- the server ---------- */
 var FB_CFG={apiKey:"AIzaSyC4tCgBT-Agk8G50j2Sb_F3OiwuoPVSgMc",authDomain:"satcon-restaurant.firebaseapp.com",projectId:"satcon-restaurant",
@@ -252,11 +242,10 @@ function ensureFb(){if(fbP)return fbP;
   fbP.catch(function(){SST.err=fbx?'auth':'nofb';fbP=null;updBadge()});
   return fbP}
 function startSync(){if(!SY.code)return;
-  ensureFb().then(function(){SST.err='';SST.ready=true;listen();updBadge()}).catch(function(){setTimeout(startSync,30000)})}
+  ensureFb().then(function(){SST.err='';SST.ready=true;listen();updBadge();if(needRender){needRender=false;render(true)}}).catch(function(){setTimeout(startSync,30000)})}
 function stopListen(){[unD,unX].forEach(function(u){if(u)try{u()}catch(e){}});unD=unX=null}
 function listen(){stopListen();
-  unD=fbx.onSnapshot(colOf(SY.code,'d'),{includeMetadataChanges:true},onSnap('d'),onErr);
-  unX=fbx.onSnapshot(colOf(SY.code,'x'),{includeMetadataChanges:true},onSnap('x'),onErr)}
+  unD=fbx.onSnapshot(colOf(SY.code,'d'),{includeMetadataChanges:true},onSnap('d'),onErr)}
 function onErr(e){SST.err=String(e&&e.code||e);
   if(permErr(e)){SY.lost=true;saveSY();needRender=true}
   updBadge();stopListen();setTimeout(function(){if(SST.ready&&!unD)listen()},20000)}
@@ -266,7 +255,7 @@ function onSnap(col){return function(snap){
   var ch=false;
   snap.docChanges().forEach(function(c){if(applyDoc(col,c.doc.id,c.type==='removed'?{deleted:true}:(c.doc.data()||{})))ch=true});
   if(col==='d')gotD=true;else gotX=true;
-  if(gotD&&gotX&&!SST.loaded){SST.loaded=true;ch=true}
+  if(gotD&&!SST.loaded){SST.loaded=true;ch=true}
   if(ch){saveSoon();needRender=true}
   updBadge()}}
 /* one record from the server into S; returns true when something changed */
@@ -281,6 +270,7 @@ function applyDoc(col,id,x){var k=id.charAt(0),old;
         if(v[0]||v[1]){box=S.counts[d]||(S.counts[d]={});box[p]=v}else if(box){delete box[p];if(!Object.keys(box).length)delete S.counts[d]}}
       return old!==JSON.stringify(S.counts[d]&&S.counts[d][p])}
     return false}
+  return false;
   if(id==='sadminPw'){old=S.adminPw;S.adminPw=x.deleted?'':String(x.v||'');return old!==S.adminPw}
   if(id==='fprice'){old=JSON.stringify(S.price);
     S.price={list:Array.isArray(x.list)?x.list.filter(function(e){return e&&typeof e.from==='string'}).map(function(e){return {from:e.from,l:Number(e.l)||0,d:Number(e.d)||0}}):[],rest:String(x.rest||''),to:String(x.to||'')};
@@ -288,27 +278,21 @@ function applyDoc(col,id,x){var k=id.charAt(0),old;
   if(/^iv\d+$/.test(id)){var no=id.slice(2);old=JSON.stringify(S.inv[no]);
     S.inv[no]=x.deleted?{no:Number(no),deleted:true}:x;return old!==JSON.stringify(S.inv[no])}
   return false}
-function put(id,obj){
-  var code=SY.code;
-  // the change shows at once on this phone; the server gets it now, or when the internet is back
-  return ensureFb().then(function(){
-    var b=fbx.writeBatch(fdb);b.set(fbx.doc(fdb,'p',code,'x',id),obj);return b.commit()
-  }).then(function(){SST.lastOk=Date.now();updBadge()},function(e){toast(permErr(e)?'السيرفر رفض الحفظ. اربط الجوال من جديد من الإعدادات':'تعذر الحفظ، تأكد من الإنترنت وجرّب مرة ثانية')})}
+/* prices and invoices stay on this phone: nothing is written to the server */
+function put(){}
 
-/* join once: project code + management password, like a recording phone of the restaurant app */
+/* join once with the project code only, like the restaurant's read-only phone */
 function join(){
-  var code=clean($('jC').value).toLowerCase(),pw=$('jP').value,e=$('jE');
-  if(!/^[a-z0-9_-]{6,40}$/.test(code)){e.textContent='اكتب رمز المشروع نفسه اللي ببرنامج طلبية المطعم (بالإعدادات ← المزامنة).';return}
-  if(pw.length<4){e.textContent='اكتب كلمة سر الإدارة.';return}
+  var code=clean($('jC').value).toLowerCase(),e=$('jE');
+  if(!/^[a-z0-9_-]{6,40}$/.test(code)){e.textContent='اكتب رمز المشروع نفسه اللي ببرنامج طلبية المطعم.';return}
   e.textContent='';toast('جارٍ الاتصال...');
   withNet(ensureFb().then(function(){return fbx.getDocsFromServer(fbx.query(colOf(code,'d'),fbx.limit(1)))})).then(function(q){
     if(q.empty){e.textContent='ما في بيانات بهذا الرمز. تأكد من الرمز.';return}
-    var b=fbx.writeBatch(fdb);b.set(fbx.doc(fdb,'p',code,'m',uidNow()),{k:keyOf(code,pw),at:Date.now(),app:'invoice'});
-    return withNet(b.commit()).then(function(){
-      SY={code:code};saveSY();S=freshS();gotD=gotX=false;SST.loaded=false;SST.ready=true;lsDel(KEY);
-      listen();ui.tab='price';render();toast('تم الربط ✓ جارٍ تنزيل الأعداد');
-    },function(er){e.textContent=permErr(er)?'كلمة سر الإدارة غلط.':netMsg(er)});
+    useCode(code);ui.tab='price';render();toast('تم ✓ جارٍ تنزيل الأعداد');
   }).catch(function(er){e.textContent=netMsg(er)})}
+function useCode(code){var same=SY.code===code;SY={code:code};saveSY();
+  if(!same){S.parties={};S.counts={};saveSoon()}
+  gotD=false;SST.loaded=false;startSync()}
 function netMsg(e){var c=String(e&&e.code||e&&e.message||e);
   if(/nofb/.test(c))return 'تعذر تحميل مكونات الاتصال. تأكد من الإنترنت وحاول مرة ثانية.';
   if(/permission/.test(c))return 'السيرفر رفض الطلب.';
@@ -319,7 +303,7 @@ function updBadge(){var b=$('syncB');if(b)b.textContent=badgeTxt();var x=$('syS'
 function hm(ts){var d=new Date(ts);return pad(d.getHours())+':'+pad(d.getMinutes())+' '+fmtDate(ds(d))}
 function syncStatus(){
   if(SST.err==='nofb')return '⚪ تعذر تحميل مكونات الاتصال. تأكد من الإنترنت.';
-  if(SY.lost)return '⚠ السيرفر ما عاد يقبل هالجوال. افصله واربطه من جديد بكلمة سر الإدارة.';
+  if(SY.lost)return '⚠ السيرفر ما عم يقبل يعطي الأعداد. تأكد إن رمز المشروع صح.';
   if(!SST.ready)return '🟠 جارٍ الاتصال...';
   return (SST.cache?'🟠 بدون إنترنت. بيشتغل على آخر أعداد نزلت، وبيتحدث لحاله لما يرجع النت.':'🟢 متصل، الأعداد محدّثة')+
     (SST.pend?'<br>⏳ في تغيير بانتظار الرفع':'')+(SST.lastOk?'<br><span class="lbl">آخر اتصال: '+hm(SST.lastOk)+'</span>':'')}
@@ -389,13 +373,12 @@ function setTab(t){ui.tab=t;render()}
 function render(keep){
   var y=window.scrollY;
   Array.prototype.forEach.call(document.querySelectorAll('nav button'),function(b){b.classList.toggle('on',b.dataset.tab===ui.tab)});
-  if(!SY.code){$('app').innerHTML=joinCard();$('nav').style.display='none'}
+  if(!SY.code){$('app').innerHTML=cfgDone?joinCard():'<div class="card"><div class="lbl">جارٍ التحميل...</div></div>';$('nav').style.display='none'}
   else{$('nav').style.display='';({new:renderNew,list:renderList,price:renderPrice,set:renderSet}[ui.tab]||renderNew)()}
   updBadge();if(keep)window.scrollTo(0,y)}
 function joinCard(){
-  return updateBanner()+'<div class="card"><h4>ربط البرنامج بسيرفر المطعم</h4><div class="lbl">البرنامج بياخد عدد الوجبات من برنامج طلبية المطعم، فما في كتابة أعداد هون. الربط مرة وحدة بس، وبدو إنترنت.</div>'+
-    '<div class="lbl" style="margin-top:8px">رمز المشروع (نفسه اللي ببرنامج المطعم ← الإعدادات ← المزامنة)</div><input type="text" id="jC" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false">'+
-    '<div class="lbl" style="margin-top:8px">كلمة سر الإدارة</div><input type="password" id="jP" autocomplete="off">'+
+  return updateBanner()+'<div class="card"><h4>ربط البرنامج بسيرفر المطعم</h4><div class="lbl">البرنامج بياخد عدد الوجبات من برنامج طلبية المطعم، فما في كتابة أعداد هون. الربط مرة وحدة بس، وبدو إنترنت، وما في كلمة سر.</div>'+
+    '<div class="lbl" style="margin-top:8px">رمز المشروع (نفسه اللي ببرنامج المطعم)</div><input type="text" id="jC" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false">'+
     '<div class="lbl" id="jE" style="color:var(--out);margin-top:6px"></div><button class="btn pri" id="jGo" style="width:100%;margin-top:6px">ربط</button></div>'}
 function loadingCard(){return SST.loaded?'':'<div class="card warn">'+(SST.cache&&!SST.lastOk&&!Object.keys(S.counts).length?'جارٍ تنزيل الأعداد من السيرفر... إذا ما في إنترنت، شغّل النت مرة وحدة.':'جارٍ تحديث الأعداد من السيرفر...')+'</div>'}
 function defaultPeriod(){
@@ -462,7 +445,7 @@ function renderPrice(){
   var h=updateBanner()+loadingCard(),cp=curPrice();
   h+='<div class="card"><h4>السعر الحالي</h4>'+(cp?'<div class="tots"><div class="tl"><span>الغداء</span><b>'+money(cp.l)+'</b></div><div class="td"><span>العشاء</span><b>'+money(cp.d)+'</b></div></div><div class="lbl" style="text-align:center;margin-top:6px">'+CUR+' للوجبة</div>':
     '<div class="empty">ما في أسعار لهلق</div>')+
-    '<button class="btn pri" id="pNew" style="width:100%;margin-top:10px">'+(hasPrice()?'تغيير السعر':'تحديد السعر')+'</button><div class="lbl" style="margin-top:8px">تغيير الأسعار بدو كلمة سر الإدارة. السعر الجديد بيبدأ من تاريخ بتختاره، والأيام اللي قبله بتضل بالسعر القديم.</div></div>';
+    '<button class="btn pri" id="pNew" style="width:100%;margin-top:10px">'+(hasPrice()?'تغيير السعر':'تحديد السعر')+'</button><div class="lbl" style="margin-top:8px">السعر الجديد بيبدأ من تاريخ بتختاره، والأيام اللي قبله بتضل بالسعر القديم.</div></div>';
   var list=priceList();
   if(list.length){h+='<div class="card"><h4>سجل الأسعار</h4>';
     list.slice().reverse().forEach(function(e){h+='<div class="it"><div class="tx"><b>'+(e.from?'من '+fmtDate(e.from):'من البداية')+'</b><div class="lbl" style="margin:2px 0 0">غداء '+money(e.l)+' · عشاء '+money(e.d)+' '+CUR+'</div></div><button class="sm" data-pedit="'+esc(e.from)+'">تعديل</button>'+(list.length>1?'<button class="sm" data-pdel="'+esc(e.from)+'" style="color:var(--out)">حذف</button>':'')+'</div>'});
@@ -496,9 +479,10 @@ function delPrice(from){
       writePrice(list);render(true);toast('انحذف')})})}
 function renderSet(){
   var h=updateBanner();
-  h+='<div class="card"><h4>☁ الربط بسيرفر المطعم</h4><div class="lbl">رمز المشروع: <b dir="ltr">'+esc(SY.code)+'</b></div><div id="syS" style="margin:6px 0">'+syncStatus()+'</div>'+
-    '<div class="lbl">البرنامج بيقرا الأعداد بس وما بيعدّل عليها. الأسعار والفواتير محفوظة على السيرفر، وجوال المطعم ما بيشوفها.</div>'+
-    '<button class="btn danger" id="sOut" style="width:100%;margin-top:8px">فصل الجوال</button></div>';
+  h+='<div class="card"><h4>☁ الاتصال بسيرفر المطعم</h4><div id="syS" style="margin:6px 0">'+syncStatus()+'</div>'+
+    '<div class="lbl">البرنامج بيقرا الأعداد بس وما بيعدّل عليها. الأسعار والفواتير محفوظة على هالجوال بس.</div></div>';
+  h+='<div class="card"><h4>💾 نسخة احتياطية</h4><div class="lbl">إذا انمسح البرنامج أو تغيّر الجوال، بتروح الأسعار والفواتير. احفظ نسخة كل فترة وابعتها لحالك على الواتساب.</div>'+
+    '<div class="row"><button class="btn pri" id="bSave">حفظ نسخة</button><button class="btn" id="bLoad">استرجاع نسخة</button></div><input type="file" id="bFile" accept=".json,application/json,text/plain,*/*" style="display:none"></div>';
   h+='<div class="card"><h4>الأسماء على الفاتورة</h4><div class="lbl">من (المطعم)</div><input type="text" id="nR" value="'+esc(S.price.rest)+'" placeholder="المطعم">'+
     '<div class="lbl" style="margin-top:8px">إلى</div><input type="text" id="nT" value="'+esc(S.price.to)+'" placeholder="الإدارة">'+
     '<button class="btn" id="nSave" style="width:100%;margin-top:10px">حفظ الأسماء</button></div>';
@@ -601,8 +585,8 @@ document.addEventListener('click',function(ev){
     case 'pNew':priceEditor(null);break;
     case 'pSave':savePrice(el);break;
     case 'nSave':S.price.rest=clean($('nR').value);S.price.to=clean($('nT').value);writePrice(S.price.list);toast('انحفظت الأسماء');break;
-    case 'sOut':confirmBox('فصل هالجوال عن سيرفر المطعم؟ الفواتير والأسعار بتضل على السيرفر، ولترجع تربطه بدك رمز المشروع وكلمة سر الإدارة.','فصل',true).then(function(ok){
-      if(!ok)return;stopListen();SY={};saveSY();S=freshS();lsDel(KEY);SST.loaded=false;gotD=gotX=false;render()});break;
+    case 'bSave':saveBackup();break;
+    case 'bLoad':$('bFile').value='';$('bFile').click();break;
     case 'vclose':closeViewer();break;
     case 'vzoom':zoomed=!zoomed;$('vwb').classList.toggle('z',zoomed);break;
     case 'vprint':if(viewRep)printAny(viewRep);break;
@@ -612,9 +596,10 @@ document.addEventListener('click',function(ev){
   }
 });
 document.addEventListener('change',function(ev){var t=ev.target;
+  if(t.id==='bFile'&&t.files&&t.files[0]){loadBackup(t.files[0]);return}
   if(t.id==='f_from'&&t.value){ui.from=t.value;showNew()}
   else if(t.id==='f_to'&&t.value){ui.to=t.value;showNew()}});
-document.addEventListener('keydown',function(ev){if(ev.key==='Enter'&&ev.target.id==='jP')join()});
+document.addEventListener('keydown',function(ev){if(ev.key==='Enter'&&ev.target.id==='jC')join()});
 $('ov').addEventListener('click',function(ev){if(ev.target===$('ov'))closeSheet()});
 /* redraw when the restaurant app changed something, but never while typing or with a window open */
 setInterval(function(){if(!needRender)return;
@@ -631,9 +616,36 @@ function addHomeBtn(){
   b.style.cssText='position:fixed;left:12px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:15;width:48px;height:48px;border-radius:50%;border:0;background:#2b3a67;color:#fff;font-size:22px;box-shadow:0 2px 8px rgba(0,0,0,.35);opacity:.9'}
 addHomeBtn();setTimeout(addHomeBtn,1500);
 
+/* backup: prices, names and invoices in one file */
+function saveBackup(){
+  var data={app:'restaurant-invoice',v:1,at:Date.now(),price:S.price,inv:S.inv};
+  var blob=new Blob([JSON.stringify(data)],{type:'application/json'});
+  shareFile(blob,'invoice-backup-'+todayStr()+'.json','نسخة احتياطية - فاتورة المطعم')}
+function loadBackup(f){var r=new FileReader();
+  r.onload=function(){var d;try{d=JSON.parse(String(r.result))}catch(e){d=null}
+    if(!d||d.app!=='restaurant-invoice'||!d.price||typeof d.inv!=='object'){toast('هالملف مش نسخة من برنامج الفاتورة');return}
+    var nInv=Object.keys(d.inv).length;
+    confirmBox('استرجاع النسخة؟ فيها '+(Array.isArray(d.price.list)?d.price.list.length:0)+' سعر و'+nInv+' فاتورة. الأسعار والأسماء اللي على الجوال بتتبدل، والفواتير بتنضاف للموجودة.','استرجاع',false).then(function(ok){if(!ok)return;
+      applyX('fprice',d.price);
+      Object.keys(d.inv).forEach(function(k){var v=d.inv[k];if(/^\d+$/.test(k)&&v&&typeof v==='object'&&!S.inv[k])S.inv[k]=v.deleted?{no:Number(k),deleted:true}:v});
+      saveSoon();render(true);toast('تم الاسترجاع ✓')})};
+  r.readAsText(f)}
+function applyX(id,x){/* local records: prices and invoices */
+  var old;
+  if(id==='fprice'){old=JSON.stringify(S.price);
+    S.price={list:Array.isArray(x.list)?x.list.filter(function(e){return e&&typeof e.from==='string'}).map(function(e){return {from:e.from,l:Number(e.l)||0,d:Number(e.d)||0}}):[],rest:String(x.rest||''),to:String(x.to||'')};
+    return old!==JSON.stringify(S.price)}
+  return false}
+
+/* the project code, bundled in the APK as config.json */
+function loadCfg(){return fetch('config.json',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).catch(function(){return null})}
+
 load();
 render();
-startSync();
+var cfgDone=false;
+loadCfg().then(function(c){cfgDone=true;var code=c&&String(c.code||'').toLowerCase().trim();
+  if(code&&/^[a-z0-9_-]{6,40}$/.test(code)&&code!==SY.code){useCode(code);render()}
+  else{startSync();render()}});
 lsSet(KEY_BOOT,'ok');
 if(isNative()){
   setTimeout(function(){checkUpdate(false)},3000);

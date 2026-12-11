@@ -32,6 +32,19 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # The project code goes only into the APK, never into the public repo:
+      # add it once as the repository secret INV_CODE.
+      - name: Put the project code into the APK
+        env:
+          INV_CODE: ${{ secrets.INV_CODE }}
+        run: |
+          if [ -n "$INV_CODE" ]; then
+            node -e 'require("fs").writeFileSync("invoice/www/config.json", JSON.stringify({code: process.env.INV_CODE.trim().toLowerCase()}))'
+            echo "project code added"
+          else
+            echo "no INV_CODE secret: the app asks for the code once"
+          fi
+
       - name: Copy the web app into the Android project
         working-directory: invoice
         run: npx cap sync android
