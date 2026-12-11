@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<meta name="app-version" content="1">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<title>فاتورة المطعم</title>
+<style>
+:root{--bg:#f1f5f4;--card:#fff;--ink:#16201e;--mut:#5f6f6b;--line:#e2e9e7;--pri:#0f766e;--l:#b45309;--d:#4338ca;--out:#b91c1c;--soft:#eaf2f0}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;font-size:16px}
+header{position:sticky;top:0;z-index:5;background:var(--pri);color:#fff;padding:14px 16px;padding-top:calc(14px + env(safe-area-inset-top));font-weight:700;font-size:18px;text-align:center}
+header #syncB{position:absolute;left:14px;bottom:14px;font-size:14px;font-weight:400}
+main{max-width:640px;margin:0 auto;padding:12px 12px 96px}
+.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.07)}
+.lbl{color:var(--mut);font-size:13px;margin-bottom:6px;line-height:1.6}
+.btn{flex:1;border:0;border-radius:12px;padding:13px 8px;font-size:16px;font-weight:700;background:var(--soft);color:var(--ink);font-family:inherit}
+.btn.pri{background:var(--pri);color:#fff}.btn.danger{background:#fde8e8;color:var(--out)}
+.sm{border:0;background:var(--soft);border-radius:8px;padding:8px 10px;font-size:14px;font-family:inherit;color:var(--ink)}
+.row{display:flex;gap:8px;margin-top:12px}
+input,select{font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;width:100%;color:var(--ink)}
+input[type=date]{min-width:0;-webkit-appearance:none;appearance:none}
+.grid2{display:flex;gap:8px}.grid2>div{flex:1;min-width:0}
+.tots{display:flex;gap:8px}
+.tots>div{flex:1;border-radius:12px;padding:10px 6px;text-align:center;background:var(--soft);min-width:0}
+.tots span{display:block;font-size:13px;color:var(--mut)}
+.tots b{font-size:24px;display:block}
+.tl b{color:var(--l)}.td b{color:var(--d)}
+.big{margin-top:10px;border-radius:12px;padding:12px;text-align:center;background:var(--pri);color:#fff}
+.big span{display:block;font-size:13px;opacity:.85}.big b{font-size:28px}
+.empty{text-align:center;color:var(--mut);padding:18px 0;line-height:1.7}
+.warn{background:#fff7e0;border:1px solid #f1d98a;color:#6b4e00;font-size:14px;line-height:1.6}
+.bad{background:#fde8e8;border:1px solid #f5b5b5;color:#7f1d1d;font-size:14px;line-height:1.6}
+.tag{font-size:12px;font-weight:600;background:#fff1c2;color:#6b4e00;border-radius:6px;padding:2px 6px;display:inline-block;margin-top:4px}
+h4{margin:2px 0 10px;font-size:17px}
+.it{display:flex;align-items:center;gap:10px;padding:12px 4px;border-bottom:1px solid var(--line)}
+.it:last-child{border-bottom:0}
+.it .tx{flex:1;min-width:0}
+.it .tx b{display:block}
+.it .amt{font-weight:800;white-space:nowrap}
+table.t{width:100%;border-collapse:collapse;font-size:15px}
+table.t th{color:var(--mut);font-weight:600;font-size:13px;padding:6px 4px;border-bottom:1px solid var(--line);text-align:center}
+table.t td{padding:8px 4px;border-bottom:1px solid var(--line);text-align:center}
+table.t th:first-child,table.t td:first-child{text-align:right}
+table.t tr.tt td{font-weight:800;border-bottom:0;background:var(--soft)}
+table.t td.l{color:var(--l);font-weight:700}table.t td.d{color:var(--d);font-weight:700}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:6}
+nav button{flex:1;border:0;background:none;padding:9px 0 7px;font-size:12px;color:var(--mut);font-family:inherit}
+nav button i{display:block;font-size:20px;font-style:normal}
+nav button.on{color:var(--pri);font-weight:700}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.ov.hidden{display:none}
+.sheet{background:#fff;width:100%;max-width:640px;border-radius:18px 18px 0 0;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
+.sheet h3{margin:0 0 12px}
+#cf{z-index:30;align-items:center;padding:20px}
+.dlg{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:420px}
+.dlg p{margin:0 0 6px;line-height:1.6}
+#toast{position:fixed;bottom:84px;left:50%;transform:translateX(-50%);background:#12302b;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:40;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%;text-align:center}
+#toast.on{opacity:1}
+/* full-screen preview */
+#vw{position:fixed;inset:0;z-index:25;background:#4b5553;display:flex;flex-direction:column}
+#vw.hidden{display:none}
+.vwt{display:flex;align-items:center;gap:6px;padding:8px 10px;padding-top:calc(8px + env(safe-area-inset-top));background:var(--pri);color:#fff}
+.vwt .ttl{flex:1;font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.vwt button{border:0;border-radius:8px;padding:9px 10px;font-size:14px;font-family:inherit;background:rgba(255,255,255,.22);color:#fff;font-weight:700}
+.vwb{flex:1;overflow:auto;padding:10px;-webkit-overflow-scrolling:touch}
+.vwb .paper{position:relative;background:#fff;margin:0 auto 12px;width:100%;aspect-ratio:210/297;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.vwb.z .paper{width:230%;margin:0 0 12px}
+.vwb .paper img{position:absolute;left:0;top:2.02%;width:100%;display:block}
+.vwb .pn{position:absolute;bottom:3px;left:0;right:0;text-align:center;font-size:10px;color:#888}
+/* the invoice itself (preview, PDF and print) */
+.rpt{width:794px;background:#fff;color:#111;padding:36px 40px;font-size:15px;direction:rtl;font-family:Tahoma,Arial,"Noto Naskh Arabic","Noto Sans Arabic",sans-serif;line-height:1.45}
+.rpt .ih{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #0f766e;padding-bottom:10px;margin-bottom:12px}
+.rpt h1{font-size:28px;margin:0;color:#0f766e}
+.rpt .no{font-size:16px;font-weight:700;margin-top:4px}
+.rpt .meta{text-align:left;color:#333;line-height:1.7}
+.rpt .draft{display:inline-block;border:2px solid #b91c1c;color:#b91c1c;border-radius:6px;padding:1px 8px;font-size:14px;font-weight:700;margin-top:4px}
+.rpt .pt{display:flex;gap:12px;margin-bottom:12px}
+.rpt .pt>div{flex:1;border:1px solid #b5b5b5;border-radius:6px;padding:8px 10px}
+.rpt .pt span{color:#666;font-size:13px;display:block}
+.rpt h2{font-size:17px;margin:16px 0 4px}
+.rpt table{width:100%;border-collapse:collapse;margin:6px 0 14px}
+.rpt th,.rpt td{border:1px solid #b5b5b5;padding:6px 8px;text-align:center}
+.rpt th:first-child,.rpt td:first-child{text-align:right}
+.rpt th{background:#e3f1ee}
+.rpt tr.tt td{font-weight:700;background:#f3f3f3}
+.rpt tr.gt td{font-weight:800;font-size:18px;background:#e3f1ee}
+.rpt .sig{display:flex;gap:40px;margin-top:34px}
+.rpt .sig>div{flex:1;border-top:1px solid #777;padding-top:6px;text-align:center;color:#444}
+.rpt .foot{margin-top:18px;color:#777;font-size:11px}
+#printArea{display:none}
+@media print{
+  header,main,nav,.ov,#vw,#toast,#__home{display:none!important}
+  #printArea{display:block!important}
+  .rpt{width:auto;padding:0}
+  @page{size:A4;margin:12mm}
+}
+</style>
+</head>
+<body>
+<header id="hd">فاتورة المطعم<span id="syncB"></span></header>
+<main id="app"></main>
+<nav id="nav">
+  <button data-tab="new"><i>🧾</i>فاتورة جديدة</button>
+  <button data-tab="list"><i>📚</i>الفواتير</button>
+  <button data-tab="price"><i>💰</i>الأسعار</button>
+  <button data-tab="set"><i>⚙️</i>الإعدادات</button>
+</nav>
+<div class="ov hidden" id="ov"><div class="sheet" id="sheet"></div></div>
+<div class="ov hidden" id="cf"></div>
+<div id="toast"></div>
+<div id="vw" class="hidden"></div>
+<div id="printArea"></div>
+<script src="lib/html2canvas.min.js"></script>
+<script src="lib/jspdf.umd.min.js"></script>
+<script>
+(function(){
+'use strict';
+
+/* ================================================================
+   فاتورة المطعم: the restaurant's invoice to the management.
+   It never asks for meal counts: it reads them from the restaurant app's server
+   (Firebase project satcon-restaurant, same PROJECT CODE), multiplies them by the
+   lunch and dinner prices, and makes a numbered invoice (preview, print, PDF).
+
+   What it reads (written by the restaurant app, never changed here):
+     p/{code}/d/"p<id>"          a party: {name,kind,hidden}
+     p/{code}/d/"c<date>_<pid>"  one party's meals on one day: {v:[lunch,dinner]}
+     p/{code}/x/"sadminPw"       the management password's hash: {v}
+   What it writes (only in x, which the restaurant phone can't read; the restaurant
+   app skips these two kinds of record, so nothing changes for it):
+     p/{code}/x/"fprice"         prices and names: {list:[{from,l,d}],rest,to,at}
+                                 from '' = from the very start; a new price starts on its own date,
+                                 so the days before it keep the old price
+     p/{code}/x/"iv<no>"         an issued invoice, frozen as it was issued (or {deleted:true,no})
+   The phone joins ONCE with the project code and the management password, exactly like a
+   recording phone of the restaurant app. No change to the server rules was needed.
+   ================================================================ */
+
+var STAFF_IDS={1:1,2:1};
+var S=freshS();                 // local copy of everything (also kept in localStorage for a quick, offline start)
+var ui={tab:'new',from:'',to:'',sel:0};
+var sheetOpen=false,viewerOpen=false,viewRep=null,zoomed=false,rcache={};
+function freshS(){return {parties:{},counts:{},adminPw:'',price:{list:[],rest:'',to:''},inv:{}}}
+
+/* ---------- helpers ---------- */
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function pad(n){return String(n).padStart(2,'0')}
+function ds(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function todayStr(){return ds(new Date())}
+function monthStart(){var d=new Date();return ds(new Date(d.getFullYear(),d.getMonth(),1))}
+function fmtDate(s){if(!s)return '';var p=s.split('-');return p[2]+'/'+p[1]+'/'+p[0]}
+function addDays(s,n){var p=s.split('-').map(Number);return ds(new Date(p[0],p[1]-1,p[2]+n))}
+function weekday(s){try{var p=s.split('-').map(Number);return new Date(p[0],p[1]-1,p[2]).toLocaleDateString('ar',{weekday:'long'})}catch(e){return ''}}
+function normDigits(s){return String(s).replace(/[٠-٩]/g,function(c){return c.charCodeAt(0)-1632}).replace(/[۰-۹]/g,function(c){return c.charCodeAt(0)-1776})}
+function toMoney(s){var n=parseInt(normDigits(s).replace(/[^\d]/g,''),10);return isFinite(n)?Math.min(n,1000000000):0}
+function money(n){return Math.round(n||0).toLocaleString('en-US')}
+function clean(s){return String(s||'').replace(/\s+/g,' ').trim()}
+function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function lsDel(k){try{localStorage.removeItem(k)}catch(e){}}
+function toast(m){var t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(function(){t.classList.remove('on')},2600)}
+var CUR='دينار';
+
+var KEY='inv_v1';
+function load(){try{var s=JSON.parse(lsGet(KEY)||'null');if(s&&s.parties){S=s;fixS()}}catch(e){S=freshS()}}
+function fixS(){var f=freshS();for(var k in f)if(!S[k]||typeof S[k]!==typeof f[k])S[k]=f[k];if(!Array.isArray(S.price.list))S.price.list=[]}
+var saveT=0;function saveSoon(){clearTimeout(saveT);saveT=setTimeout(function(){lsSet(KEY,JSON.stringify(S))},400)}
+
+/* ---------- in-app updates (same way as the restaurant app) ---------- */
+var UPDATE_URL='https://raw.githubusercontent.com/ghassan-sabei/restaurant-meals/main/invoice/www/app.html';
+var KEY_OTA='inv_ota',KEY_BAD='inv_badver',KEY_CHK='inv_lastchk',KEY_BOOT='inv_boot';
+var APP_VERSION=(function(){var m=document.querySelector('meta[name="app-version"]');return m?parseInt(m.content,10)||0:0})();
+var checking=false;
+function verOf(h){var m=/name="app-version"\s+content="(\d+)"/.exec(h||'');return m?parseInt(m[1],10):0}
+function pendingUpdate(){try{var o=JSON.parse(lsGet(KEY_OTA)||'null');return o&&o.v>APP_VERSION?o.v:0}catch(e){return 0}}
+async function checkUpdate(manual){
+  if(checking)return;checking=true;
+  try{
+    var r=await fetch(UPDATE_URL+'?t='+Date.now(),{cache:'no-store'});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    var html=await r.text();lsSet(KEY_CHK,String(Date.now()));
+    var okShape=html.length>15000&&html.length<2000000&&html.indexOf('window.__inv')>0&&html.indexOf('<title>فاتورة المطعم</title>')>0;
+    if(!okShape)throw new Error('bad file');
+    var v=verOf(html),bad=parseInt(lsGet(KEY_BAD)||'0',10)||0;
+    if(v>APP_VERSION&&v>bad&&v>pendingUpdate()){
+      lsSet(KEY_OTA,JSON.stringify({v:v,html:html}));
+      if(pendingUpdate()===v){if(!sheetOpen&&!viewerOpen)render(true);toast('تم تنزيل تحديث جديد')}
+      else if(manual)toast('تعذر حفظ التحديث: الذاكرة ممتلئة');
+    }else if(manual)toast(pendingUpdate()?'التحديث جاهز، اضغط تحديث الآن':'البرنامج محدّث');
+  }catch(e){if(manual)toast('تعذر التحقق من التحديث، تأكد من الإنترنت')}
+  finally{checking=false}
+}
+function updateBanner(){var v=pendingUpdate();
+  return v?'<div class="card" style="display:flex;align-items:center;gap:10px;background:#e6f4ea"><div style="flex:1;font-weight:600">يوجد تحديث جديد للبرنامج (إصدار '+v+')</div><button class="sm" id="applyupd" style="background:#15803d;color:#fff">تحديث الآن</button></div>':''}
+
+/* ---------- passwords (same as the restaurant app and the other SATCON apps) ---------- */
+function pwHash(str){var h1=0xdeadbeef^7,h2=0x41c6ce57^7;str="satcon|"+str;
+  for(var i=0,ch;i<str.length;i++){ch=str.charCodeAt(i);h1=Math.imul(h1^ch,2654435761);h2=Math.imul(h2^ch,1597334677)}
+  h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+  return(h2>>>0).toString(16)+(h1>>>0).toString(16)}
+var MASTER="735c8380c4c1fb3973aae8df3cfa84b84f9ed342cf934364a459cb4be547f9a9";
+function sha256(m){function R(n,x){return(x>>>n)|(x<<(32-n))}var K=[],H=[],i,j,pr=[],c=2;
+  while(pr.length<64){for(j=2;j*j<=c;j++)if(c%j===0)break;if(j*j>c)pr.push(c);c++}
+  for(i=0;i<64;i++){K[i]=(Math.pow(pr[i],1/3)%1)*4294967296|0;if(i<8)H[i]=(Math.pow(pr[i],1/2)%1)*4294967296|0}
+  m=unescape(encodeURIComponent(m));var l=m.length*8,w=[];for(i=0;i<m.length;i++)w[i>>2]|=m.charCodeAt(i)<<(24-(i%4)*8);
+  w[l>>5]|=0x80<<(24-l%32);w[((l+64>>9)<<4)+15]=l;
+  for(i=0;i<w.length;i+=16){var a=H.slice(0),W=[];for(j=0;j<64;j++){if(j<16)W[j]=w[i+j]|0;else{var x=W[j-15],y=W[j-2];
+      W[j]=(W[j-16]+(R(7,x)^R(18,x)^(x>>>3))+W[j-7]+(R(17,y)^R(19,y)^(y>>>10)))|0}
+    var t1=(a[7]+(R(6,a[4])^R(11,a[4])^R(25,a[4]))+((a[4]&a[5])^(~a[4]&a[6]))+K[j]+W[j])|0,t2=((R(2,a[0])^R(13,a[0])^R(22,a[0]))+((a[0]&a[1])^(a[0]&a[2])^(a[1]&a[2])))|0;
+    a=[(t1+t2)|0].concat(a);a[4]=(a[4]+t1)|0;a.pop()}
+    for(j=0;j<8;j++)H[j]=(H[j]+a[j])|0}
+  return H.map(function(v){return("00000000"+(v>>>0).toString(16)).slice(-8)}).join("")}
+function isAdminPw(v){return(!!S.adminPw&&pwHash(v)===S.adminPw)||sha256('satcon-master|'+v)===MASTER}
+function requireAdmin(then){
+  $('sheet').innerHTML='<h3>🔒 كلمة سر الإدارة</h3><div class="lbl">نفس كلمة سر الإدارة ببرنامج طلبية المطعم.</div>'+
+    '<input type="password" id="pwI" autocomplete="off" style="font-size:20px"><div class="lbl" id="pwE" style="color:var(--out);display:none;margin-top:6px">كلمة السر غلط</div>'+
+    '<div class="row"><button class="btn pri" id="pwOk">متابعة</button><button class="btn" data-close="1">إلغاء</button></div>';
+  openSheet();var i=$('pwI');setTimeout(function(){i.focus()},250);
+  function ok(){if(!isAdminPw(i.value)){$('pwE').style.display='';i.value='';i.focus();return}closeSheet();setTimeout(then,60)}
+  $('pwOk').onclick=ok;i.onkeydown=function(e){if(e.key==='Enter')ok()};
+}
+
+/* ---------- the server ---------- */
+var FB_CFG={apiKey:"AIzaSyC4tCgBT-Agk8G50j2Sb_F3OiwuoPVSgMc",authDomain:"satcon-restaurant.firebaseapp.com",projectId:"satcon-restaurant",
+  storageBucket:"satcon-restaurant.firebasestorage.app",messagingSenderId:"1095791424992",appId:"1:1095791424992:web:dbc53b2bb687c388442785"};
+var FB_SRC=['fb.js','https://ghassan-sabei.github.io/satcon-report/stock/fb.js'];
+var SY_KEY='inv_sync';
+var SY=(function(){try{return JSON.parse(lsGet(SY_KEY))||{}}catch(e){return {}}})();
+var SST={ready:false,cache:true,err:'',loaded:false,lastOk:0,pend:false};
+var fbx=null,fauth=null,fdb=null,fbP=null,unD=null,unX=null,needRender=false,gotD=false,gotX=false;
+function saveSY(){lsSet(SY_KEY,JSON.stringify(SY))}
+function colOf(code,c){return fbx.collection(fdb,'p',code,c)}
+function keyOf(code,pw){return sha256('rml-key|'+code+'|'+pw)}
+function uidNow(){return fauth&&fauth.currentUser&&fauth.currentUser.uid}
+function permErr(e){return /permission/.test(String(e&&e.code||e&&e.message||e))}
+function withNet(p){return Promise.race([p,new Promise(function(r,j){setTimeout(function(){j(new Error('timeout'))},25000)})])}
+function loadScript(){return new Promise(function(res,rej){
+  (function next(n){if(n>=FB_SRC.length)return rej(new Error('nofb'));
+    var s=document.createElement('script');s.src=FB_SRC[n];s.onload=function(){window.FB?res():next(n+1)};s.onerror=function(){s.remove();next(n+1)};document.head.appendChild(s)})(0)})}
+function authUser(){return new Promise(function(res){var done=false,un=fbx.onAuthStateChanged(fauth,function(u){if(done)return;done=true;res(u);setTimeout(function(){try{un()}catch(e){}},0)})})}
+function ensureFb(){if(fbP)return fbP;
+  fbP=(window.FB?Promise.resolve():loadScript()).then(function(){fbx=window.FB;
+    var a=fbx.initializeApp(FB_CFG,'inv');
+    try{fauth=fbx.initializeAuth(a,{persistence:[fbx.indexedDBLocalPersistence,fbx.browserLocalPersistence]})}catch(e){fauth=fbx.initializeAuth(a,{persistence:fbx.inMemoryPersistence})}
+    try{fdb=fbx.initializeFirestore(a,{localCache:fbx.persistentLocalCache({tabManager:fbx.persistentMultipleTabManager()})})}catch(e){fdb=fbx.initializeFirestore(a,{localCache:fbx.memoryLocalCache()})}
+    return authUser()}).then(function(u){return u||fbx.signInAnonymously(fauth)});
+  fbP.catch(function(){SST.err=fbx?'auth':'nofb';fbP=null;updBadge()});
+  return fbP}
+function startSync(){if(!SY.code)return;
+  ensureFb().then(function(){SST.err='';SST.ready=true;listen();updBadge()}).catch(function(){setTimeout(startSync,30000)})}
+function stopListen(){[unD,unX].forEach(function(u){if(u)try{u()}catch(e){}});unD=unX=null}
+function listen(){stopListen();
+  unD=fbx.onSnapshot(colOf(SY.code,'d'),{includeMetadataChanges:true},onSnap('d'),onErr);
+  unX=fbx.onSnapshot(colOf(SY.code,'x'),{includeMetadataChanges:true},onSnap('x'),onErr)}
+function onErr(e){SST.err=String(e&&e.code||e);
+  if(permErr(e)){SY.lost=true;saveSY();needRender=true}
+  updBadge();stopListen();setTimeout(function(){if(SST.ready&&!unD)listen()},20000)}
+function onSnap(col){return function(snap){
+  SST.cache=snap.metadata.fromCache;SST.pend=snap.metadata.hasPendingWrites;if(!SST.cache)SST.lastOk=Date.now();
+  if(SY.lost){SY.lost=false;saveSY();needRender=true}
+  var ch=false;
+  snap.docChanges().forEach(function(c){if(applyDoc(col,c.doc.id,c.type==='removed'?{deleted:true}:(c.doc.data()||{})))ch=true});
+  if(col==='d')gotD=true;else gotX=true;
+  if(gotD&&gotX&&!SST.loaded){SST.loaded=true;ch=true}
+  if(ch){saveSoon();needRender=true}
+  updBadge()}}
+/* one record from the server into S; returns true when something changed */
+function applyDoc(col,id,x){var k=id.charAt(0),old;
+  if(col==='d'){
+    if(k==='p'){var pid=id.slice(1);old=JSON.stringify(S.parties[pid]);
+      if(x.deleted)delete S.parties[pid];else S.parties[pid]={name:String(x.name||''),kind:x.kind==='staff'?'staff':'con',hidden:!!x.hidden};
+      return old!==JSON.stringify(S.parties[pid])}
+    if(k==='c'){var d=id.slice(1,11),p=id.slice(12),box=S.counts[d];old=JSON.stringify(box&&box[p]);
+      if(x.deleted){if(box){delete box[p];if(!Object.keys(box).length)delete S.counts[d]}}
+      else{var v=[Math.max(0,Number(x.v&&x.v[0])||0),Math.max(0,Number(x.v&&x.v[1])||0)];
+        if(v[0]||v[1]){box=S.counts[d]||(S.counts[d]={});box[p]=v}else if(box){delete box[p];if(!Object.keys(box).length)delete S.counts[d]}}
+      return old!==JSON.stringify(S.counts[d]&&S.counts[d][p])}
+    return false}
+  if(id==='sadminPw'){old=S.adminPw;S.adminPw=x.deleted?'':String(x.v||'');return old!==S.adminPw}
+  if(id==='fprice'){old=JSON.stringify(S.price);
+    S.price={list:Array.isArray(x.list)?x.list.filter(function(e){return e&&typeof e.from==='string'}).map(function(e){return {from:e.from,l:Number(e.l)||0,d:Number(e.d)||0}}):[],rest:String(x.rest||''),to:String(x.to||'')};
+    return old!==JSON.stringify(S.price)}
+  if(/^iv\d+$/.test(id)){var no=id.slice(2);old=JSON.stringify(S.inv[no]);
+    S.inv[no]=x.deleted?{no:Number(no),deleted:true}:x;return old!==JSON.stringify(S.inv[no])}
+  return false}
+function put(id,obj){
+  var code=SY.code;
+  // the change shows at once on this phone; the server gets it now, or when the internet is back
+  return ensureFb().then(function(){
+    var b=fbx.writeBatch(fdb);b.set(fbx.doc(fdb,'p',code,'x',id),obj);return b.commit()
+  }).then(function(){SST.lastOk=Date.now();updBadge()},function(e){toast(permErr(e)?'السيرفر رفض الحفظ. اربط الجوال من جديد من الإعدادات':'تعذر الحفظ، تأكد من الإنترنت وجرّب مرة ثانية')})}
+
+/* join once: project code + management password, like a recording phone of the restaurant app */
+function join(){
+  var code=clean($('jC').value).toLowerCase(),pw=$('jP').value,e=$('jE');
+  if(!/^[a-z0-9_-]{6,40}$/.test(code)){e.textContent='اكتب رمز المشروع نفسه اللي ببرنامج طلبية المطعم (بالإعدادات ← المزامنة).';return}
+  if(pw.length<4){e.textContent='اكتب كلمة سر الإدارة.';return}
+  e.textContent='';toast('جارٍ الاتصال...');
+  withNet(ensureFb().then(function(){return fbx.getDocsFromServer(fbx.query(colOf(code,'d'),fbx.limit(1)))})).then(function(q){
+    if(q.empty){e.textContent='ما في بيانات بهذا الرمز. تأكد من الرمز.';return}
+    var b=fbx.writeBatch(fdb);b.set(fbx.doc(fdb,'p',code,'m',uidNow()),{k:keyOf(code,pw),at:Date.now(),app:'invoice'});
+    return withNet(b.commit()).then(function(){
+      SY={code:code};saveSY();S=freshS();gotD=gotX=false;SST.loaded=false;SST.ready=true;lsDel(KEY);
+      listen();ui.tab='price';render();toast('تم الربط ✓ جارٍ تنزيل الأعداد');
+    },function(er){e.textContent=permErr(er)?'كلمة سر الإدارة غلط.':netMsg(er)});
+  }).catch(function(er){e.textContent=netMsg(er)})}
+function netMsg(e){var c=String(e&&e.code||e&&e.message||e);
+  if(/nofb/.test(c))return 'تعذر تحميل مكونات الاتصال. تأكد من الإنترنت وحاول مرة ثانية.';
+  if(/permission/.test(c))return 'السيرفر رفض الطلب.';
+  return 'ما في إنترنت أو الاتصال ضعيف. حاول مرة ثانية.'}
+function badgeTxt(){if(!SY.code)return '';if(SST.err==='nofb')return '⚪';if(SY.lost)return '⚠';
+  return !SST.ready||SST.cache?'🟠':(SST.pend?'⏳':'🟢')}
+function updBadge(){var b=$('syncB');if(b)b.textContent=badgeTxt();var x=$('syS');if(x)x.innerHTML=syncStatus()}
+function hm(ts){var d=new Date(ts);return pad(d.getHours())+':'+pad(d.getMinutes())+' '+fmtDate(ds(d))}
+function syncStatus(){
+  if(SST.err==='nofb')return '⚪ تعذر تحميل مكونات الاتصال. تأكد من الإنترنت.';
+  if(SY.lost)return '⚠ السيرفر ما عاد يقبل هالجوال. افصله واربطه من جديد بكلمة سر الإدارة.';
+  if(!SST.ready)return '🟠 جارٍ الاتصال...';
+  return (SST.cache?'🟠 بدون إنترنت. بيشتغل على آخر أعداد نزلت، وبيتحدث لحاله لما يرجع النت.':'🟢 متصل، الأعداد محدّثة')+
+    (SST.pend?'<br>⏳ في تغيير بانتظار الرفع':'')+(SST.lastOk?'<br><span class="lbl">آخر اتصال: '+hm(SST.lastOk)+'</span>':'')}
+
+/* ---------- prices ---------- */
+function priceList(){return S.price.list.slice().sort(function(a,b){return a.from<b.from?-1:a.from>b.from?1:0})}
+function priceOn(d){var p=null;priceList().forEach(function(e){if(e.from<=d)p=e});return p}
+function curPrice(){return priceOn(todayStr())}
+function hasPrice(){return S.price.list.length>0}
+function restName(){return S.price.rest||'المطعم'}
+function toName(){return S.price.to||'الإدارة'}
+
+/* ---------- parties and the calculation ---------- */
+function pname(pid){var p=S.parties[pid];return p?p.name:(pid==='1'?'موظفين التشطيب':pid==='2'?'موظفين الحفر':'جهة '+pid)}
+function porder(a,b){var sa=STAFF_IDS[a]?0:1,sb=STAFF_IDS[b]?0:1;if(sa!==sb)return sa-sb;if(sa===0)return Number(a)-Number(b);return pname(a).localeCompare(pname(b),'ar')}
+/* everything an invoice needs for a period, priced day by day */
+function calc(from,to){
+  var days=Object.keys(S.counts).filter(function(d){return d>=from&&d<=to}).sort();
+  var per={},byDay=[],segs=[],tot={l:0,d:0,la:0,da:0,t:0},seg=null;
+  days.forEach(function(d){
+    var r=S.counts[d],p=priceOn(d)||{from:'',l:0,d:0},dt={d:d,l:0,dn:0,amt:0};
+    Object.keys(r).forEach(function(pid){var c=r[pid];
+      var x=per[pid]||(per[pid]={l:0,d:0,amt:0});x.l+=c[0];x.d+=c[1];x.amt+=c[0]*p.l+c[1]*p.d;
+      dt.l+=c[0];dt.dn+=c[1]});
+    if(!dt.l&&!dt.dn)return;
+    dt.amt=dt.l*p.l+dt.dn*p.d;byDay.push(dt);
+    if(!seg||seg.key!==p.from+'|'+p.l+'|'+p.d){seg={key:p.from+'|'+p.l+'|'+p.d,from:d,to:d,l:0,d:0,lp:p.l,dp:p.d};segs.push(seg)}
+    seg.to=d;seg.l+=dt.l;seg.d+=dt.dn;
+    tot.l+=dt.l;tot.d+=dt.dn;tot.la+=dt.l*p.l;tot.da+=dt.dn*p.d});
+  tot.t=tot.la+tot.da;
+  var rows=Object.keys(per).sort(porder).map(function(pid){return {pid:pid,name:pname(pid),l:per[pid].l,d:per[pid].d,amt:per[pid].amt}});
+  segs.forEach(function(s){delete s.key});
+  return {from:from,to:to,rows:rows,days:byDay,segs:segs,tot:tot}}
+function invoices(withDeleted){return Object.keys(S.inv).map(function(k){return S.inv[k]}).filter(function(v){return withDeleted||!v.deleted}).sort(function(a,b){return b.no-a.no})}
+function nextNo(){return invoices(true).reduce(function(m,v){return Math.max(m,Number(v.no)||0)},0)+1}
+function overlaps(from,to){return invoices().filter(function(v){return !(v.to<from||v.from>to)})}
+/* an issued invoice whose period no longer gives the same counts or amount (changed after it was issued) */
+function changedSince(v){if(!SST.loaded)return false;var c=calc(v.from,v.to);return c.tot.l!==v.tot.l||c.tot.d!==v.tot.d||Math.round(c.tot.t)!==Math.round(v.tot.t)}
+
+/* ---------- the invoice page (preview, PDF, print) ---------- */
+function buildInvoice(v,draft){
+  var period=v.from===v.to?fmtDate(v.from):'من '+fmtDate(v.from)+' إلى '+fmtDate(v.to);
+  var h='<div class="rpt"><div class="ih"><div><h1>فاتورة</h1>'+(draft?'<div class="draft">مسودة، لسا ما صدرت</div>':'<div class="no">رقم الفاتورة: '+v.no+'</div>')+'</div>'+
+    '<div class="meta">التاريخ: '+fmtDate(v.issued||todayStr())+'<br>الفترة: '+period+'<br>عدد الأيام: '+v.days.length+'</div></div>';
+  h+='<div class="pt"><div><span>من</span><b>'+esc(v.rest)+'</b></div><div><span>إلى</span><b>'+esc(v.toName)+'</b></div></div>';
+  h+='<h2>الحساب</h2><table><thead><tr><th>البند</th><th>العدد</th><th>سعر الوجبة ('+CUR+')</th><th>المبلغ ('+CUR+')</th></tr></thead><tbody>';
+  var many=v.segs.length>1;
+  v.segs.forEach(function(s){var when=many?' <span style="color:#555;font-size:13px">('+(s.from===s.to?fmtDate(s.from):fmtDate(s.from)+' - '+fmtDate(s.to))+')</span>':'';
+    if(s.l)h+='<tr><td>وجبات غداء'+when+'</td><td>'+s.l+'</td><td>'+money(s.lp)+'</td><td>'+money(s.l*s.lp)+'</td></tr>';
+    if(s.d)h+='<tr><td>وجبات عشاء'+when+'</td><td>'+s.d+'</td><td>'+money(s.dp)+'</td><td>'+money(s.d*s.dp)+'</td></tr>'});
+  h+='<tr class="gt"><td>المجموع الكلي</td><td>'+(v.tot.l+v.tot.d)+'</td><td></td><td>'+money(v.tot.t)+' '+CUR+'</td></tr></tbody></table>';
+  h+='<h2>حسب الجهة</h2><table><thead><tr><th>الجهة</th><th>غداء</th><th>عشاء</th><th>المبلغ ('+CUR+')</th></tr></thead><tbody>';
+  v.rows.forEach(function(r){h+='<tr><td>'+esc(r.name)+'</td><td>'+r.l+'</td><td>'+r.d+'</td><td>'+money(r.amt)+'</td></tr>'});
+  h+='<tr class="tt"><td>المجموع</td><td>'+v.tot.l+'</td><td>'+v.tot.d+'</td><td>'+money(v.tot.t)+'</td></tr></tbody></table>';
+  h+='<h2>حسب اليوم</h2><table><thead><tr><th>التاريخ</th><th>اليوم</th><th>غداء</th><th>عشاء</th><th>المبلغ ('+CUR+')</th></tr></thead><tbody>';
+  v.days.forEach(function(x){h+='<tr><td>'+fmtDate(x.d)+'</td><td>'+weekday(x.d)+'</td><td>'+x.l+'</td><td>'+x.dn+'</td><td>'+money(x.amt)+'</td></tr>'});
+  h+='<tr class="tt"><td>المجموع</td><td>'+v.days.length+' يوم</td><td>'+v.tot.l+'</td><td>'+v.tot.d+'</td><td>'+money(v.tot.t)+'</td></tr></tbody></table>';
+  h+='<div class="sig"><div>توقيع '+esc(v.rest)+'</div><div>توقيع '+esc(v.toName)+'</div></div>';
+  h+='<div class="foot">الأعداد مأخوذة من برنامج طلبية المطعم'+(draft?'':' · صدرت في '+hm(v.at))+'</div></div>';
+  var title=draft?'مسودة فاتورة المطعم':'فاتورة المطعم رقم '+v.no;
+  var fn=draft?'invoice-draft-'+v.from+'_'+v.to+'.pdf':'invoice-'+v.no+'.pdf';
+  return {title:title,filename:fn,html:h}}
+function draftOf(c){return {from:c.from,to:c.to,rows:c.rows,days:c.days,segs:c.segs,tot:c.tot,rest:restName(),toName:toName(),issued:todayStr()}}
+
+/* ---------- screens ---------- */
+function setTab(t){ui.tab=t;render()}
+function render(keep){
+  var y=window.scrollY;
+  Array.prototype.forEach.call(document.querySelectorAll('nav button'),function(b){b.classList.toggle('on',b.dataset.tab===ui.tab)});
+  if(!SY.code){$('app').innerHTML=joinCard();$('nav').style.display='none'}
+  else{$('nav').style.display='';({new:renderNew,list:renderList,price:renderPrice,set:renderSet}[ui.tab]||renderNew)()}
+  updBadge();if(keep)window.scrollTo(0,y)}
+function joinCard(){
+  return updateBanner()+'<div class="card"><h4>ربط البرنامج بسيرفر المطعم</h4><div class="lbl">البرنامج بياخد عدد الوجبات من برنامج طلبية المطعم، فما في كتابة أعداد هون. الربط مرة وحدة بس، وبدو إنترنت.</div>'+
+    '<div class="lbl" style="margin-top:8px">رمز المشروع (نفسه اللي ببرنامج المطعم ← الإعدادات ← المزامنة)</div><input type="text" id="jC" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false">'+
+    '<div class="lbl" style="margin-top:8px">كلمة سر الإدارة</div><input type="password" id="jP" autocomplete="off">'+
+    '<div class="lbl" id="jE" style="color:var(--out);margin-top:6px"></div><button class="btn pri" id="jGo" style="width:100%;margin-top:6px">ربط</button></div>'}
+function loadingCard(){return SST.loaded?'':'<div class="card warn">'+(SST.cache&&!SST.lastOk&&!Object.keys(S.counts).length?'جارٍ تنزيل الأعداد من السيرفر... إذا ما في إنترنت، شغّل النت مرة وحدة.':'جارٍ تحديث الأعداد من السيرفر...')+'</div>'}
+function defaultPeriod(){
+  var last=invoices()[0];
+  if(last&&last.to<todayStr()){ui.from=addDays(last.to,1);ui.to=todayStr()}
+  else{ui.from=monthStart();ui.to=todayStr()}}
+function renderNew(){
+  if(!ui.from)defaultPeriod();
+  var h=updateBanner()+loadingCard();
+  h+='<div class="card"><h4>فترة الفاتورة</h4><div class="grid2"><div><div class="lbl">من</div><input type="date" id="f_from" value="'+ui.from+'"></div><div><div class="lbl">إلى</div><input type="date" id="f_to" value="'+ui.to+'"></div></div>'+
+    '<div class="row" style="gap:6px;flex-wrap:wrap"><button class="sm" data-rq="m">هذا الشهر</button><button class="sm" data-rq="pm">الشهر الماضي</button>'+(invoices().length?'<button class="sm" data-rq="after">بعد آخر فاتورة</button>':'')+'</div></div>';
+  h+='<div id="res"></div>';
+  $('app').innerHTML=h;showNew()}
+function showNew(){
+  var box=$('res');if(!box)return;
+  if(ui.from>ui.to){box.innerHTML='<div class="card empty">تاريخ البداية بعد تاريخ النهاية</div>';return}
+  var c=calc(ui.from,ui.to),h='';
+  if(!hasPrice())h+='<div class="card bad">ما في أسعار لهلق. حط سعر الغداء وسعر العشاء من «الأسعار» قبل ما تصدر فاتورة. <button class="sm" data-tab="price" style="margin-top:8px;display:block">فتح الأسعار</button></div>';
+  if(ui.to>=todayStr())h+='<div class="card warn">الفترة فيها اليوم، وأعداد اليوم ممكن تتغير ببرنامج المطعم لحد الساعة 12 بالليل.</div>';
+  var ov=overlaps(ui.from,ui.to);
+  if(ov.length)h+='<div class="card warn">بعض أيام هالفترة محسوبة بفاتورة صادرة: '+ov.map(function(v){return 'رقم '+v.no+' ('+fmtDate(v.from)+' - '+fmtDate(v.to)+')'}).join('، ')+'.</div>';
+  h+='<div class="card"><div class="tots"><div class="tl"><span>غداء</span><b>'+c.tot.l+'</b></div><div class="td"><span>عشاء</span><b>'+c.tot.d+'</b></div><div><span>أيام</span><b>'+c.days.length+'</b></div></div>'+
+    '<div class="big"><span>المبلغ</span><b>'+money(c.tot.t)+'</b> '+CUR+'</div>';
+  if(c.segs.length>1)h+='<div class="lbl" style="margin-top:8px">تغيّر السعر خلال هالفترة، وكل يوم محسوب بسعره.</div>';
+  h+='<div class="row"><button class="btn" id="nPrev">معاينة</button><button class="btn pri" id="nIssue">إصدار الفاتورة</button></div></div>';
+  if(!c.days.length){box.innerHTML=h+'<div class="card empty">ما في وجبات مسجلة بهالفترة</div>';return}
+  h+='<div class="card"><h4>حسب الجهة</h4><table class="t"><thead><tr><th>الجهة</th><th>غداء</th><th>عشاء</th><th>المبلغ</th></tr></thead><tbody>';
+  c.rows.forEach(function(r){h+='<tr><td>'+esc(r.name)+'</td><td class="l">'+r.l+'</td><td class="d">'+r.d+'</td><td>'+money(r.amt)+'</td></tr>'});
+  h+='<tr class="tt"><td>المجموع</td><td>'+c.tot.l+'</td><td>'+c.tot.d+'</td><td>'+money(c.tot.t)+'</td></tr></tbody></table></div>';
+  box.innerHTML=h}
+function issue(){
+  var c=calc(ui.from,ui.to);
+  if(!hasPrice())return toast('حط الأسعار أول من «الأسعار»');
+  if(!c.days.length)return toast('ما في وجبات مسجلة بهالفترة');
+  var ov=overlaps(ui.from,ui.to),msg='رح تصدر فاتورة رقم '+nextNo()+' بمبلغ '+money(c.tot.t)+' '+CUR+' عن '+c.days.length+' يوم.'+
+    (ov.length?' انتبه: بعض الأيام محسوبة بالفاتورة '+ov.map(function(v){return v.no}).join('، ')+'.':'')+(ui.to>=todayStr()?' وأعداد اليوم لسا ممكن تتغير.':'');
+  confirmBox(msg,'إصدار',!!ov.length).then(function(ok){if(!ok)return;
+    var v=draftOf(c);v.no=nextNo();v.at=Date.now();
+    S.inv[v.no]=v;saveSoon();put('iv'+v.no,v);
+    ui.from='';ui.tab='list';render();toast('صدرت الفاتورة رقم '+v.no);
+    setTimeout(function(){openPreview(buildInvoice(v))},300)})}
+function renderList(){
+  var list=invoices(),h=updateBanner();
+  if(!list.length){$('app').innerHTML=h+'<div class="card empty">ما في فواتير صادرة لهلق.<br>اعمل وحدة من «فاتورة جديدة».</div>';return}
+  var sum=list.reduce(function(s,v){return s+(v.tot.t||0)},0);
+  h+='<div class="card"><h4>الفواتير الصادرة ('+list.length+')</h4>';
+  list.forEach(function(v){
+    h+='<div class="it" data-inv="'+v.no+'" style="cursor:pointer"><div class="tx"><b>فاتورة رقم '+v.no+'</b><div class="lbl" style="margin:2px 0 0">'+fmtDate(v.from)+' - '+fmtDate(v.to)+' · غداء '+v.tot.l+' · عشاء '+v.tot.d+'</div>'+
+      (changedSince(v)?'<span class="tag">⚠ الأعداد أو الأسعار تغيّرت بعد الإصدار</span>':'')+'</div><div class="amt">'+money(v.tot.t)+'<div class="lbl" style="margin:0;text-align:center">'+CUR+'</div></div></div>'});
+  h+='</div><div class="lbl" style="text-align:center">مجموع الفواتير: <b>'+money(sum)+'</b> '+CUR+'</div>';
+  $('app').innerHTML=h}
+function openInv(no){var v=S.inv[no];if(!v||v.deleted)return;ui.sel=no;
+  var ch=changedSince(v);
+  $('sheet').innerHTML='<h3>فاتورة رقم '+v.no+'</h3><div class="lbl">'+fmtDate(v.from)+' - '+fmtDate(v.to)+' · صدرت '+hm(v.at)+'</div>'+
+    '<div class="big" style="margin-bottom:10px"><span>المبلغ</span><b>'+money(v.tot.t)+'</b> '+CUR+'</div>'+
+    (ch?'<div class="card warn" style="box-shadow:none">بعد ما صدرت هالفاتورة تغيّرت أعداد أو أسعار بهالفترة. الفاتورة بتضل متل ما صدرت. إذا بدك الأرقام الجديدة، احذفها واعمل وحدة جديدة.</div>':'')+
+    '<div class="row"><button class="btn" id="iPrev">معاينة</button><button class="btn" id="iPrint">طباعة</button><button class="btn pri" id="iPdf">إرسال PDF</button></div>'+
+    '<div class="row"><button class="btn danger" id="iDel">حذف الفاتورة</button><button class="btn" data-close="1">إغلاق</button></div>';
+  openSheet()}
+function delInv(no){var v=S.inv[no];if(!v)return;closeSheet();
+  setTimeout(function(){confirmBox('حذف الفاتورة رقم '+no+'؟ رقمها ما بينعاد استعماله.','حذف',true).then(function(ok){if(!ok)return;
+    requireAdmin(function(){S.inv[no]={no:Number(no),deleted:true};saveSoon();put('iv'+no,{no:Number(no),deleted:true,at:Date.now()});render(true);toast('انحذفت الفاتورة')})})},80)}
+function renderPrice(){
+  var h=updateBanner()+loadingCard(),cp=curPrice();
+  h+='<div class="card"><h4>السعر الحالي</h4>'+(cp?'<div class="tots"><div class="tl"><span>الغداء</span><b>'+money(cp.l)+'</b></div><div class="td"><span>العشاء</span><b>'+money(cp.d)+'</b></div></div><div class="lbl" style="text-align:center;margin-top:6px">'+CUR+' للوجبة</div>':
+    '<div class="empty">ما في أسعار لهلق</div>')+
+    '<button class="btn pri" id="pNew" style="width:100%;margin-top:10px">'+(hasPrice()?'تغيير السعر':'تحديد السعر')+'</button><div class="lbl" style="margin-top:8px">تغيير الأسعار بدو كلمة سر الإدارة. السعر الجديد بيبدأ من تاريخ بتختاره، والأيام اللي قبله بتضل بالسعر القديم.</div></div>';
+  var list=priceList();
+  if(list.length){h+='<div class="card"><h4>سجل الأسعار</h4>';
+    list.slice().reverse().forEach(function(e){h+='<div class="it"><div class="tx"><b>'+(e.from?'من '+fmtDate(e.from):'من البداية')+'</b><div class="lbl" style="margin:2px 0 0">غداء '+money(e.l)+' · عشاء '+money(e.d)+' '+CUR+'</div></div><button class="sm" data-pedit="'+esc(e.from)+'">تعديل</button>'+(list.length>1?'<button class="sm" data-pdel="'+esc(e.from)+'" style="color:var(--out)">حذف</button>':'')+'</div>'});
+    h+='</div>'}
+  $('app').innerHTML=h}
+function priceEditor(from){
+  var e=from!=null?S.price.list.find(function(x){return x.from===from}):null,first=!hasPrice(),cp=curPrice()||{l:0,d:0};
+  var dateRow=first||(e&&!e.from)?'<div class="lbl" style="margin-top:8px">'+(first?'أول سعر بينطبق على كل الأيام المسجلة.':'هالسعر بينطبق من البداية.')+'</div>':
+    '<div class="lbl" style="margin-top:8px">يبدأ من تاريخ</div><input type="date" id="pf" value="'+(e?e.from:todayStr())+'"'+(e?' disabled':'')+'>';
+  $('sheet').innerHTML='<h3>'+(e?'تعديل السعر':first?'تحديد السعر':'سعر جديد')+'</h3>'+
+    '<div class="grid2"><div><div class="lbl">سعر الغداء ('+CUR+')</div><input type="text" inputmode="numeric" id="pl" value="'+((e||cp).l||'')+'"></div><div><div class="lbl">سعر العشاء ('+CUR+')</div><input type="text" inputmode="numeric" id="pd" value="'+((e||cp).d||'')+'"></div></div>'+
+    dateRow+'<div class="lbl" id="pE" style="color:var(--out);margin-top:6px"></div><div class="row"><button class="btn pri" id="pSave" data-from="'+(e?esc(e.from):first?'':'?')+'">حفظ</button><button class="btn" data-close="1">إلغاء</button></div>';
+  openSheet()}
+function savePrice(btn){
+  var l=toMoney($('pl').value),d=toMoney($('pd').value),from=btn.dataset.from,err=$('pE');
+  if(!l||!d){err.textContent='اكتب سعر الغداء وسعر العشاء';return}
+  if(from==='?'){from=$('pf').value;if(!from){err.textContent='اختار التاريخ';return}}
+  var iss=invoices().filter(function(v){return v.to>=from});
+  closeSheet();
+  setTimeout(function(){
+    (iss.length?confirmBox('في فواتير صادرة بتشمل أيام من '+(from?fmtDate(from):'البداية')+' وبعد (رقم '+iss.map(function(v){return v.no}).join('، ')+'). هالفواتير ما بتتغير، بس رح تبين إنها تغيّرت. متابعة؟','متابعة',false):Promise.resolve(true)).then(function(ok){if(!ok)return;
+      requireAdmin(function(){
+        var list=S.price.list.filter(function(x){return x.from!==from});list.push({from:from,l:l,d:d});
+        writePrice(list);render(true);toast('انحفظ السعر ✓')})})},80)}
+function writePrice(list){S.price.list=list;saveSoon();put('fprice',{list:list,rest:S.price.rest,to:S.price.to,at:Date.now()})}
+function delPrice(from){
+  confirmBox('حذف السعر '+(from?'اللي من '+fmtDate(from):'الأول')+'؟ أيامه بتنحسب بالسعر اللي قبله.','حذف',true).then(function(ok){if(!ok)return;
+    requireAdmin(function(){var list=S.price.list.filter(function(x){return x.from!==from});
+      // the earliest price always covers the start
+      list.sort(function(a,b){return a.from<b.from?-1:1});if(list.length&&list[0].from){list[0]={from:'',l:list[0].l,d:list[0].d}}
+      writePrice(list);render(true);toast('انحذف')})})}
+function renderSet(){
+  var h=updateBanner();
+  h+='<div class="card"><h4>☁ الربط بسيرفر المطعم</h4><div class="lbl">رمز المشروع: <b dir="ltr">'+esc(SY.code)+'</b></div><div id="syS" style="margin:6px 0">'+syncStatus()+'</div>'+
+    '<div class="lbl">البرنامج بيقرا الأعداد بس وما بيعدّل عليها. الأسعار والفواتير محفوظة على السيرفر، وجوال المطعم ما بيشوفها.</div>'+
+    '<button class="btn danger" id="sOut" style="width:100%;margin-top:8px">فصل الجوال</button></div>';
+  h+='<div class="card"><h4>الأسماء على الفاتورة</h4><div class="lbl">من (المطعم)</div><input type="text" id="nR" value="'+esc(S.price.rest)+'" placeholder="المطعم">'+
+    '<div class="lbl" style="margin-top:8px">إلى</div><input type="text" id="nT" value="'+esc(S.price.to)+'" placeholder="الإدارة">'+
+    '<button class="btn" id="nSave" style="width:100%;margin-top:10px">حفظ الأسماء</button></div>';
+  h+='<div class="card"><h4>إصدار البرنامج: '+APP_VERSION+'</h4>'+(isNative()?'<div class="lbl">بيتحقق البرنامج من التحديثات لحاله لما ينفتح (إذا في إنترنت)، وبتوصلك بدون تنزيل ملف جديد.</div>'+(pendingUpdate()?'':'<button class="btn" id="chkupd" style="width:100%">التحقق من التحديث</button>'):'<div class="lbl">التحديثات التلقائية بتطبيق الأندرويد.</div>')+'</div>';
+  $('app').innerHTML=h}
+
+/* ---------- sheet / confirm / history ---------- */
+function openSheet(){$('ov').classList.remove('hidden');if(!sheetOpen){sheetOpen=true;history.pushState({s:1},'')}}
+function closeSheet(){if(sheetOpen)history.back()}
+function hideSheet(){sheetOpen=false;$('ov').classList.add('hidden')}
+function confirmBox(msg,okText,danger){
+  return new Promise(function(res){var o=$('cf');
+    o.innerHTML='<div class="dlg"><p>'+esc(msg)+'</p><div class="row"><button class="btn '+(danger?'danger':'pri')+'" id="cf_ok">'+esc(okText)+'</button><button class="btn" id="cf_no">إلغاء</button></div></div>';
+    o.classList.remove('hidden');var done=function(v){o.classList.add('hidden');res(v)};
+    $('cf_ok').onclick=function(){done(true)};$('cf_no').onclick=function(){done(false)}})}
+window.addEventListener('popstate',function(){if(viewerOpen){hideViewer();return}if(sheetOpen){hideSheet();return}});
+
+/* ---------- PDF / preview / print (same as the restaurant app) ---------- */
+async function renderPages(html){
+  if(rcache.html===html&&rcache.pages)return rcache.pages;
+  var host=document.createElement('div');
+  host.style.cssText='position:absolute;left:0;top:0;width:794px;z-index:-1;background:#fff';
+  host.innerHTML=html;document.body.appendChild(host);
+  var el=host.firstElementChild;
+  try{
+    var top=el.getBoundingClientRect().top,totalH=Math.ceil(el.getBoundingClientRect().height);
+    var cuts=Array.prototype.map.call(el.querySelectorAll('tbody tr,h2,.sig'),function(r){return Math.ceil(r.getBoundingClientRect().top-top)});
+    var W=210,H=297,M=6,pxmm=794/W,pageH=Math.floor((H-2*M-6)*pxmm),ranges=[],start=0;
+    while(start<totalH-1){var limit=start+pageH,cut=limit;
+      if(limit>=totalH)cut=totalH;
+      else{var best=-1;cuts.forEach(function(b){if(b>start+60&&b<=limit&&b>best)best=b});if(best>0)cut=best}
+      ranges.push([start,cut]);start=cut}
+    var out=[];
+    for(var i=0;i<ranges.length;i++){var s0=ranges[i][0],c=ranges[i][1];
+      var canvas=await html2canvas(el,{scale:2,backgroundColor:'#ffffff',logging:false,x:0,y:s0,width:794,height:c-s0,windowWidth:794,scrollX:0,scrollY:0});
+      out.push({url:canvas.toDataURL('image/jpeg',0.85),h:(c-s0)/pxmm});canvas.width=1;canvas.height=1}
+    rcache={html:html,pages:out};return out;
+  }finally{host.remove()}}
+function pdfFromPages(pages){
+  var pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4',orientation:'portrait',compress:true}),W=210,H=297,M=6;
+  pages.forEach(function(p,i){if(i>0)pdf.addPage();pdf.addImage(p.url,'JPEG',0,M,W,p.h);pdf.setFontSize(8);pdf.setTextColor(120);pdf.text((i+1)+' / '+pages.length,W/2,H-4,{align:'center'})});
+  return pdf.output('blob')}
+async function makePDF(html){return pdfFromPages(await renderPages(html))}
+function isNative(){return !!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())}
+function plug(n){var C=window.Capacitor;return (C.Plugins&&C.Plugins[n])||C.registerPlugin(n)}
+function blobToBase64(blob){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(String(r.result).split(',')[1])};r.onerror=rej;r.readAsDataURL(blob)})}
+function download(blob,name){var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500)}
+async function shareFile(blob,name,title){
+  try{
+    if(!isNative()&&window.AndroidBridge&&window.AndroidBridge.shareFile){window.AndroidBridge.shareFile(await blobToBase64(blob),name,blob.type||'application/octet-stream');return true}
+    if(isNative()){var w=await plug('Filesystem').writeFile({path:name,data:await blobToBase64(blob),directory:'CACHE'});
+      await plug('Share').share({title:title,dialogTitle:title,files:[w.uri]});return true}
+    var file=new File([blob],name,{type:blob.type});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:title});return true}
+    download(blob,name);return true;
+  }catch(e){var m=String(e&&e.message||e);if(e&&(e.name==='AbortError'||/cancel/i.test(m)))return false;toast('تعذر الإرسال: '+m);return false}}
+async function openPreview(rep){
+  toast('جارٍ تجهيز المعاينة...');
+  try{var pages=await renderPages(rep.html);viewRep=rep;zoomed=false;
+    var h='<div class="vwt"><button id="vclose">✕ إغلاق</button><div class="ttl">'+esc(rep.title)+'</div><button id="vzoom">🔍</button><button id="vprint">طباعة</button><button id="vpdf">PDF</button></div><div class="vwb" id="vwb">';
+    pages.forEach(function(p,i){h+='<div class="paper"><img src="'+p.url+'" alt=""><div class="pn">'+(i+1)+' / '+pages.length+'</div></div>'});
+    $('vw').innerHTML=h+'</div>';$('vw').classList.remove('hidden');$('toast').classList.remove('on');
+    if(!viewerOpen){viewerOpen=true;history.pushState({v:1},'')}
+  }catch(e){toast('تعذر تجهيز المعاينة: '+(e&&e.message||e))}}
+function hideViewer(){viewerOpen=false;viewRep=null;$('vw').classList.add('hidden');$('vw').innerHTML=''}
+function closeViewer(){if(viewerOpen)history.back()}
+async function printAny(rep){
+  if(!isNative()){$('printArea').innerHTML=rep.html;
+    if(window.AndroidBridge&&window.AndroidBridge.print){window.AndroidBridge.print(rep.title);setTimeout(function(){$('printArea').innerHTML=''},60000);return}
+    window.onafterprint=function(){$('printArea').innerHTML='';window.onafterprint=null};window.print();return}
+  toast('جارٍ تجهيز الملف للطباعة...');
+  try{var blob=await makePDF(rep.html);var w=await plug('Filesystem').writeFile({path:rep.filename,data:await blobToBase64(blob),directory:'CACHE'});
+    await plug('PrintPDF').print({uri:w.uri,name:rep.title})}catch(e){toast('تعذر الطباعة: '+(e&&e.message||e))}}
+async function sharePDF(rep){toast('جارٍ تجهيز الملف...');
+  try{await shareFile(await makePDF(rep.html),rep.filename,rep.title)}catch(e){toast('تعذر إنشاء PDF: '+(e&&e.message||e))}}
+
+/* ---------- events ---------- */
+function selInv(){return S.inv[ui.sel]&&!S.inv[ui.sel].deleted?buildInvoice(S.inv[ui.sel]):null}
+document.addEventListener('click',function(ev){
+  var t=ev.target,el=t.closest?t.closest('[data-tab],[data-rq],[data-inv],[data-pedit],[data-pdel],[data-close],button'):null;
+  if(!el)return;var r;
+  if(el.dataset.tab){if(sheetOpen)closeSheet();setTab(el.dataset.tab);return}
+  if(el.dataset.close){closeSheet();return}
+  if(el.dataset.inv){openInv(el.dataset.inv);return}
+  if(el.dataset.pedit!=null){priceEditor(el.dataset.pedit);return}
+  if(el.dataset.pdel!=null){delPrice(el.dataset.pdel);return}
+  if(el.dataset.rq){var q=el.dataset.rq,d=new Date();
+    if(q==='m'){ui.from=monthStart();ui.to=todayStr()}
+    else if(q==='pm'){ui.from=ds(new Date(d.getFullYear(),d.getMonth()-1,1));ui.to=ds(new Date(d.getFullYear(),d.getMonth(),0))}
+    else if(q==='after'){var last=invoices()[0];if(last){ui.from=addDays(last.to,1);ui.to=todayStr();if(ui.from>ui.to)ui.to=ui.from}}
+    $('f_from').value=ui.from;$('f_to').value=ui.to;showNew();return}
+  switch(el.id){
+    case 'jGo':join();break;
+    case 'nPrev':r=calc(ui.from,ui.to);if(!r.days.length){toast('ما في وجبات مسجلة بهالفترة');break}openPreview(buildInvoice(draftOf(r),true));break;
+    case 'nIssue':issue();break;
+    case 'iPrev':r=selInv();if(r){closeSheet();setTimeout(function(){openPreview(r)},80)}break;
+    case 'iPrint':r=selInv();if(r)printAny(r);break;
+    case 'iPdf':r=selInv();if(r)sharePDF(r);break;
+    case 'iDel':delInv(ui.sel);break;
+    case 'pNew':priceEditor(null);break;
+    case 'pSave':savePrice(el);break;
+    case 'nSave':S.price.rest=clean($('nR').value);S.price.to=clean($('nT').value);writePrice(S.price.list);toast('انحفظت الأسماء');break;
+    case 'sOut':confirmBox('فصل هالجوال عن سيرفر المطعم؟ الفواتير والأسعار بتضل على السيرفر، ولترجع تربطه بدك رمز المشروع وكلمة سر الإدارة.','فصل',true).then(function(ok){
+      if(!ok)return;stopListen();SY={};saveSY();S=freshS();lsDel(KEY);SST.loaded=false;gotD=gotX=false;render()});break;
+    case 'vclose':closeViewer();break;
+    case 'vzoom':zoomed=!zoomed;$('vwb').classList.toggle('z',zoomed);break;
+    case 'vprint':if(viewRep)printAny(viewRep);break;
+    case 'vpdf':if(viewRep)sharePDF(viewRep);break;
+    case 'applyupd':location.reload();break;
+    case 'chkupd':checkUpdate(true);break;
+  }
+});
+document.addEventListener('change',function(ev){var t=ev.target;
+  if(t.id==='f_from'&&t.value){ui.from=t.value;showNew()}
+  else if(t.id==='f_to'&&t.value){ui.to=t.value;showNew()}});
+document.addEventListener('keydown',function(ev){if(ev.key==='Enter'&&ev.target.id==='jP')join()});
+$('ov').addEventListener('click',function(ev){if(ev.target===$('ov'))closeSheet()});
+/* redraw when the restaurant app changed something, but never while typing or with a window open */
+setInterval(function(){if(!needRender)return;
+  var a=document.activeElement,busy=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+  if(sheetOpen||viewerOpen||busy||!$('cf').classList.contains('hidden'))return;
+  needRender=false;render(true)},1500);
+
+/* opened from the management portal (الإدارة): keep its 🏠 button */
+function addHomeBtn(){
+  if(isNative()||!window.AndroidBridge||!window.AndroidBridge.goHome)return;
+  var b=document.getElementById('__home');
+  if(!b){b=document.createElement('button');b.id='__home';b.textContent='\u{1F3E0}';b.title='الإدارة';
+    b.onclick=function(e){e.stopPropagation();window.AndroidBridge.goHome()};document.body.appendChild(b)}
+  b.style.cssText='position:fixed;left:12px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:15;width:48px;height:48px;border-radius:50%;border:0;background:#2b3a67;color:#fff;font-size:22px;box-shadow:0 2px 8px rgba(0,0,0,.35);opacity:.9'}
+addHomeBtn();setTimeout(addHomeBtn,1500);
+
+load();
+render();
+startSync();
+lsSet(KEY_BOOT,'ok');
+if(isNative()){
+  setTimeout(function(){checkUpdate(false)},3000);
+  document.addEventListener('visibilitychange',function(){
+    if(document.visibilityState!=='visible')return;
+    var last=parseInt(lsGet(KEY_CHK)||'0',10)||0;if(Date.now()-last>3600000)checkUpdate(false)});
+}
+window.__inv={S:function(){return S},ui:ui,calc:calc,applyDoc:applyDoc,buildInvoice:buildInvoice,priceOn:priceOn,render:render,setSY:function(o){SY=o;saveSY()},loaded:function(){SST.loaded=true}};
+})();
+</script>
+</body>
+</html>

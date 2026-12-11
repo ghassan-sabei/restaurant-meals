@@ -1,0 +1,86 @@
+name: Build invoice APK (فاتورة المطعم)
+
+# Only changes to the invoice app build this one. The restaurant app has its own workflow.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'invoice/**'
+      - '.github/workflows/build-invoice-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      # the same Capacitor packages as the restaurant app (root package.json)
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Copy the web app into the Android project
+        working-directory: invoice
+        run: npx cap sync android
+
+      - name: Build APK
+        working-directory: invoice/android
+        run: |
+          set -o pipefail
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Name the APK
+        run: cp invoice/android/app/build/outputs/apk/debug/app-debug.apk restaurant-invoice.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: restaurant-invoice-apk
+          path: restaurant-invoice.apk
+
+      - name: Publish as a release (direct download link)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: invoice-build-${{ github.run_number }}
+          name: Invoice build ${{ github.run_number }}
+          files: restaurant-invoice.apk
+
+      - name: Save the APK to a branch
+        if: success()
+        run: |
+          cp restaurant-invoice.apk "$RUNNER_TEMP/keep.apk"
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git checkout --orphan invoice-apk
+          git rm -rf . -q
+          cp "$RUNNER_TEMP/keep.apk" restaurant-invoice.apk
+          git add restaurant-invoice.apk
+          git commit -q -m "Invoice APK for run ${{ github.run_number }}"
+          git push -f origin invoice-apk
+
+      - name: Save the build log to a branch
+        if: always()
+        run: |
+          cp "$RUNNER_TEMP/build.log" "$RUNNER_TEMP/keep.log" 2>/dev/null || echo "no build log" > "$RUNNER_TEMP/keep.log"
+          echo "job status: ${{ job.status }}" >> "$RUNNER_TEMP/keep.log"
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git checkout --orphan invoice-build-log
+          git rm -rf . -q
+          cp "$RUNNER_TEMP/keep.log" build.log
+          git add build.log
+          git commit -q -m "Invoice build log for run ${{ github.run_number }}"
+          git push -f origin invoice-build-log

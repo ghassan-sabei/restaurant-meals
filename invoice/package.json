@@ -1,0 +1,13 @@
+{
+  "name": "restaurant-invoice",
+  "version": "1.0.0",
+  "private": true,
+  "description": "فاتورة المطعم. Its packages are installed once at the repo root (npm ci there).",
+  "dependencies": {
+    "@capacitor/android": "^8.6.2",
+    "@capacitor/cli": "^8.6.2",
+    "@capacitor/core": "^8.6.2",
+    "@capacitor/filesystem": "^8.1.5",
+    "@capacitor/share": "^8.0.3"
+  }
+}

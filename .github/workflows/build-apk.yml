@@ -3,6 +3,10 @@ name: Build Android APK
 on:
   push:
     branches: [main]
+    # the invoice app (invoice/) has its own workflow
+    paths-ignore:
+      - 'invoice/**'
+      - '.github/workflows/build-invoice-apk.yml'
   workflow_dispatch:
 
 permissions:
